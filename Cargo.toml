@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = [
+    # The Recording API every reader and writer speaks
+    "neuro-io",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.95"
+authors = ["jesusdpa1"]
+license = "MIT OR Apache-2.0"
+publish = true
