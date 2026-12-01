@@ -17,8 +17,10 @@
 //! the reference stream's clock (the first probe, else NI, else OneBox): its start time and
 //! sample rate are corrected and events follow ([`sync`]).
 //!
-//! [`MtscompRecording`] reads mtscomp-compressed `.cbin` files (IBL) as one recording; runs are
-//! read from `.bin` files.
+//! A stream stored mtscomp-compressed (`.cbin` + `.ch`, IBL) instead of a `.bin` opens the same
+//! way through [`MtscompRecording`], its `.meta` giving names, scaling and probe; its sync edges and
+//! TTL lines are not extracted (that would decompress the whole file at open), so its clock is not
+//! aligned and the reader says so in a warning.
 
 #![warn(missing_docs)]
 
@@ -196,10 +198,17 @@ impl Clock {
     }
 }
 
+/// The samples of one stream: a memory-mapped `.bin`, or an mtscomp `.cbin` + `.ch`.
+#[derive(Clone)]
+enum Data {
+    Bin(Arc<MappedFile>),
+    Cbin(Arc<MtscompRecording>),
+}
+
 /// A recording waiting for its clock.
 struct Pending {
     info: RecordingInfo,
-    file: Arc<MappedFile>,
+    file: Data,
     columns: usize,
     selected: Vec<usize>,
     clock: usize,
@@ -241,20 +250,41 @@ impl Builder {
         let (f, meta, label) = (&l.file, &l.meta, l.label.as_str());
         let kind = meta.stream_type()?;
         let bin_path = f.bin();
-        let file = Arc::new(MappedFile::open(&bin_path)?);
-        self.files.extend([f.path.clone(), bin_path.clone()]);
         let columns = meta.saved_channels()?;
-        let samples = file.len() / (2 * columns as u64);
-        if file.len() % (2 * columns as u64) != 0 {
-            self.warnings.push(format!("{label}: {} ends with a partial sample", bin_path.display()));
-        }
-        if let Some(expected) = meta.f64("fileSizeBytes").filter(|e| *e as u64 != file.len()) {
-            self.warnings.push(format!(
-                "{label}: {} has {} bytes, the metadata says {expected} (truncated or still recording?)",
-                bin_path.display(),
-                file.len()
-            ));
-        }
+        let cbin_path = f.cbin();
+        use crate::Recording as _;
+        // A `.bin`, else an mtscomp-compressed `.cbin` + `.ch` (IBL)
+        let (file, samples) = if !bin_path.exists() && cbin_path.exists() {
+            let mts = MtscompRecording::open(&cbin_path)?;
+            if mts.info().channel_count() != columns {
+                return Err(Error::format(
+                    "spikeglx",
+                    format!(
+                        "{}: {} channels, the metadata says {columns}",
+                        cbin_path.display(),
+                        mts.info().channel_count()
+                    ),
+                ));
+            }
+            self.files.extend([f.path.clone(), cbin_path.clone(), MtscompRecording::ch_path(&cbin_path)]);
+            let samples = mts.info().samples;
+            (Data::Cbin(Arc::new(mts)), samples)
+        } else {
+            let file = Arc::new(MappedFile::open(&bin_path)?);
+            self.files.extend([f.path.clone(), bin_path.clone()]);
+            let samples = file.len() / (2 * columns as u64);
+            if file.len() % (2 * columns as u64) != 0 {
+                self.warnings.push(format!("{label}: {} ends with a partial sample", bin_path.display()));
+            }
+            if let Some(expected) = meta.f64("fileSizeBytes").filter(|e| *e as u64 != file.len()) {
+                self.warnings.push(format!(
+                    "{label}: {} has {} bytes, the metadata says {expected} (truncated or still recording?)",
+                    bin_path.display(),
+                    file.len()
+                ));
+            }
+            (Data::Bin(file), samples)
+        };
         let original = meta.original_channels()?;
         let rate = meta.sample_rate()?;
         let vpb = meta.volts_per_bit()?;
@@ -301,13 +331,23 @@ impl Builder {
             kind,
             stored_as: SampleType::I16,
             order: MemoryOrder::TimeMajor,
-            storage: "bin".into(),
+            storage: if matches!(file, Data::Cbin(_)) { "cbin (mtscomp)".into() } else { "bin".into() },
             metadata: extras.clone(),
         };
         let push = |b: &mut Self, info: RecordingInfo, selected: Vec<usize>| {
             b.pending.push(Pending { info, file: file.clone(), columns, selected, clock })
         };
-        let cols = Columns::new(&file, columns);
+        // Sync edges and TTL lines scan the whole file: done on `.bin` files only (a `.cbin` would be
+        // decompressed whole at open); a compressed stream keeps its own clock and has no TTL events
+        let cols = match &file {
+            Data::Bin(f) => Some(Columns::new(f, columns)),
+            Data::Cbin(_) => {
+                self.warnings.push(format!(
+                    "{label}: compressed (.cbin): sync edges and TTL events are not extracted; its clock is not aligned"
+                ));
+                None
+            }
+        };
         // Sync edges, sampled every 10 ms (or a quarter period)
         let step = |b: &Self| ((rate * 0.01).min(rate * b.clocks[clock].period / 4.0)).max(1.0) as u64;
 
@@ -381,8 +421,10 @@ impl Builder {
                 let sync: Vec<usize> = (ap + lf..columns).collect();
                 if let Some(&column) = sync.first() {
                     let step = step(self);
-                    self.clocks[clock].edges =
-                        sync::square_edges(&cols, Level::Bit { column, bit: sync::SYNC_BIT }, step);
+                    if let Some(cols) = &cols {
+                        self.clocks[clock].edges =
+                            sync::square_edges(cols, Level::Bit { column, bit: sync::SYNC_BIT }, step);
+                    }
                 }
                 let band = f.band.as_deref().unwrap_or(if ap > 0 { "ap" } else { "lf" });
                 let name = self.named(format!("{label}.{band}.sync"), &f.trigger);
@@ -451,10 +493,14 @@ impl Builder {
                     push(self, info, (0..mn + ma + xa).collect());
                 }
                 let digital: Vec<usize> = (mn + ma + xa..columns).collect();
-                self.add_digital(label, &cols, &digital, clock, samples, options);
+                if let Some(cols) = &cols {
+                    self.add_digital(label, cols, &digital, clock, samples, options);
+                }
                 if let Some(level) = sync_level {
                     let step = step(self);
-                    self.clocks[clock].edges = sync::square_edges(&cols, level, step);
+                    if let Some(cols) = &cols {
+                        self.clocks[clock].edges = sync::square_edges(cols, level, step);
+                    }
                 }
                 let name = self.named(format!("{label}.digital"), &f.trigger);
                 if !digital.is_empty() && options.wants(&name) {
@@ -499,7 +545,9 @@ impl Builder {
                     push(self, info, (0..xa).collect());
                 }
                 let digital: Vec<usize> = (xa..xa + dw).collect();
-                self.add_digital(label, &cols, &digital, clock, samples, options);
+                if let Some(cols) = &cols {
+                    self.add_digital(label, cols, &digital, clock, samples, options);
+                }
                 let name = self.named(format!("{label}.digital"), &f.trigger);
                 if !digital.is_empty() && options.wants(&name) {
                     let channels =
@@ -517,8 +565,10 @@ impl Builder {
                 let sync: Vec<usize> = (xa + dw..columns).collect();
                 if let Some(&column) = sync.first() {
                     let step = step(self);
-                    self.clocks[clock].edges =
-                        sync::square_edges(&cols, Level::Bit { column, bit: sync::SYNC_BIT }, step);
+                    if let Some(cols) = &cols {
+                        self.clocks[clock].edges =
+                            sync::square_edges(cols, Level::Bit { column, bit: sync::SYNC_BIT }, step);
+                    }
                 }
                 let name = self.named(format!("{label}.sync"), &f.trigger);
                 if !sync.is_empty() && options.wants(&name) {
@@ -673,7 +723,11 @@ impl Builder {
                 info.start_time = fit.scale * c.start + fit.offset;
                 info.sample_rate = c.rate / fit.scale;
             }
-            self.session.recordings.push(Arc::new(BinRecording::new(info, p.file, p.columns, p.selected)));
+            let rec: Arc<dyn crate::Recording> = match p.file {
+                Data::Bin(file) => Arc::new(BinRecording::new(info, file, p.columns, p.selected)),
+                Data::Cbin(mts) => Arc::new(bin::CbinRecording::new(info, mts, p.selected)),
+            };
+            self.session.recordings.push(rec);
         }
         // TTL events, joined across triggers
         let mut events: BTreeMap<(String, u32), Vec<(f64, f64)>> = BTreeMap::new();
@@ -830,6 +884,43 @@ snsMnMaXaDw=1,0,1,1\nsnsSaveChanSubset=all\nfileCreateTime=2019-05-07T17:24:01\n
         assert_eq!(ni.info().channels[0].gain, 5.0 / 32768.0 / 200.0);
         assert_eq!(s.metadata.start_time.as_deref(), Some("2019-05-07T17:24:01"));
         assert!(s.provenance.warnings.iter().any(|w| w.contains("no sync pulse")), "{:?}", s.provenance.warnings);
+    }
+
+    /// The AP stream of the fixture run compressed with mtscomp (`.cbin` + `.ch`, no `.bin`): the
+    /// same recordings, values and electrodes; only the sync alignment is skipped.
+    #[test]
+    fn test_cbin_stream_opens_like_bin() {
+        let dir = fixture_dir("spikeglx-cbin");
+        write_run(&dir);
+        let plain = SpikeGlx.open(&dir, &OpenOptions::default()).unwrap();
+        // 5 columns × 10 samples, value = column * 100 + sample, in chunks of 4 samples
+        let data: Vec<Vec<i16>> = (0..5).map(|c| (0..10).map(|t| (c * 100 + t) as i16).collect()).collect();
+        let cbin = dir.join("run_g0_t0.imec.ap.cbin");
+        crate::spikeglx::mtscomp::tests::write_cbin(&cbin, &data, 4, false);
+        std::fs::remove_file(dir.join("run_g0_t0.imec.ap.bin")).unwrap();
+
+        assert!(SpikeGlx.detect(&cbin).is_some(), "a .cbin selects its run");
+        let s = crate::testkit::check_reader(&SpikeGlx, &dir, &OpenOptions::default());
+        let names = |s: &Session| s.recordings.iter().map(|r| r.info().name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&s), names(&plain));
+        let (ap, ap0) = (s.recording("imec0.ap").unwrap(), plain.recording("imec0.ap").unwrap());
+        assert_eq!(ap.info().storage, "cbin (mtscomp)");
+        assert_eq!(
+            (ap.info().channels.clone(), ap.info().unit.clone()),
+            (ap0.info().channels.clone(), ap0.info().unit.clone())
+        );
+        let read = |r: &Arc<dyn crate::Recording>| {
+            let mut out = vec![0.0f32; 3 * 7];
+            r.read(&[3, 0, 2], 2..9, &mut out).unwrap();
+            out
+        };
+        assert_eq!(read(ap), read(ap0));
+        let mut raw = vec![0u8; 2];
+        s.recording("imec0.ap.sync").unwrap().read_stored(&[0], 1..2, &mut raw).unwrap();
+        assert_eq!(i16::from_le_bytes(raw.try_into().unwrap()), 401, "sync is column 4");
+        assert_eq!(s.electrodes, plain.electrodes, "the .meta still gives the probe");
+        assert!(s.provenance.files.iter().any(|f| f.path == cbin));
+        assert!(s.provenance.warnings.iter().any(|w| w.contains("compressed (.cbin)")), "{:?}", s.provenance.warnings);
     }
 
     #[test]

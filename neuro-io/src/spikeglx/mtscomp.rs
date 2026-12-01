@@ -269,14 +269,14 @@ impl Recording for MtscompRecording {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use flate2::Compression;
     use flate2::write::ZlibEncoder;
     use std::io::Write;
 
     /// Writes a `.cbin`/`.ch` pair the way mtscomp does (time diff, `F` order, zlib).
-    fn write_cbin(path: &Path, data: &[Vec<i16>], chunk: usize, spatial: bool) {
+    pub(crate) fn write_cbin(path: &Path, data: &[Vec<i16>], chunk: usize, spatial: bool) {
         let (nch, ns) = (data.len(), data[0].len());
         let mut bounds = vec![0u64];
         let mut offsets = vec![0u64];

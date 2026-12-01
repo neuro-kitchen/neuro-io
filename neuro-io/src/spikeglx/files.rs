@@ -7,7 +7,8 @@
 //! `imec_385_100s.ap.bin`) keep the band suffix only; the stream then comes from the metadata.
 //!
 //! A run is one gate: its triggers (`_t0`, `_t1`, … — separate files for the trigger windows
-//! of one acquisition) are opened together.
+//! of one acquisition) are opened together. A stream's data is its `.bin`, or an mtscomp `.cbin` +
+//! `.ch` pair (IBL) next to the `.meta`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -71,6 +72,11 @@ impl MetaFile {
     /// The data file next to this `.meta`.
     pub fn bin(&self) -> PathBuf {
         self.path.with_extension("bin")
+    }
+
+    /// The mtscomp-compressed data file next to this `.meta` (IBL), read when there is no `.bin`.
+    pub fn cbin(&self) -> PathBuf {
+        self.path.with_extension("cbin")
     }
 }
 
