@@ -1,6 +1,6 @@
 //! Neurodata Without Borders (NWB 2.11), written and read.
 //!
-//! Writing: [`mapping::resolve`] turns a [`Session`] plus the user's metadata file
+//! Writing: [`mapping::resolve`] turns a [`Dataset`] plus the user's metadata file
 //! ([`MetadataFile`]) into an [`NwbPlan`]; [`write()`] writes that plan through a storage
 //! [`backend`] (Zarr or HDF5), streaming continuous data in parallel chunks. Nothing here knows
 //! which reader produced the session.
@@ -49,7 +49,7 @@ pub use read::{
     read_intervals,
 };
 
-use crate::{Error, Level, Result, Session};
+use crate::{Dataset, Error, Level, Result};
 use backend::Backend;
 
 /// A fresh random identifier (UUID v4) for `NWBFile.identifier`.
@@ -58,9 +58,9 @@ pub fn new_identifier() -> String {
 }
 
 /// The planning step in one call: merges `meta`'s electrode declarations into `session`
-/// ([`MetadataFile::apply`]), checks the session's invariants ([`Session::validate`]) and
+/// ([`MetadataFile::apply`]), checks the session's invariants ([`Dataset::validate`]) and
 /// resolves the NWB plan ([`resolve`]). The plan's issues hold all three, in that order.
-pub fn plan(session: &mut Session, meta: &MetadataFile, new_identifier: impl FnOnce() -> String) -> NwbPlan {
+pub fn plan(session: &mut Dataset, meta: &MetadataFile, new_identifier: impl FnOnce() -> String) -> NwbPlan {
     let mut issues = meta.apply(session);
     issues.extend(session.validate());
     let mut plan = resolve(session, meta, new_identifier);
@@ -194,7 +194,7 @@ pub struct WriteSummary {
 /// Writes `plan` for `session` to a new NWB output at `dest` (Zarr store, or HDF5 file for a `.nwb` name). `progress` is called from a
 /// monitor thread about twice a second while continuous data is copied.
 pub fn write(
-    session: &Session,
+    session: &Dataset,
     plan: &NwbPlan,
     dest: &Path,
     options: &NwbOptions,

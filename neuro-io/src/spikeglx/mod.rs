@@ -1,6 +1,6 @@
 //! SpikeGLX recordings (Neuropixels imec probes, the NI-DAQ and OneBox).
 //!
-//! Every `.bin` / `.meta` pair of a run (one gate) becomes recordings of one [`Session`]:
+//! Every `.bin` / `.meta` pair of a run (one gate) becomes recordings of one [`Dataset`]:
 //! - imec: `<probe>.ap` and/or `<probe>.lf` (neural channels, volts, `Electrical`) and
 //!   `<probe>.<band>.sync` (the sync word, raw);
 //! - nidq: `nidq` (MN / MA / XA analog channels, volts) and `nidq.digital` (DW words, raw);
@@ -47,8 +47,8 @@ use std::sync::Arc;
 use crate::mapped::MappedFile;
 use crate::time::{format_iso, parse_iso};
 use crate::{
-    Calibration, ChannelInfo, ChannelRef, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
-    MemoryOrder, OpenOptions, Provenance, Reader, RecordingInfo, Result, SampleType, Session, SignalKind,
+    Calibration, ChannelInfo, ChannelRef, Dataset, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
+    MemoryOrder, OpenOptions, Provenance, Reader, RecordingInfo, Result, SampleType, SignalKind,
 };
 use bin::BinRecording;
 use files::MetaFile;
@@ -105,7 +105,7 @@ impl Reader for SpikeGlx {
         if runs.len() > 1 { runs.into_keys().collect() } else { Vec::new() }
     }
 
-    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Session> {
+    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Dataset> {
         let runs = files::runs(path);
         let (run, metas) = match (&options.block, runs.len()) {
             (Some(name), _) => runs.into_iter().find(|(r, _)| r == name),
@@ -140,7 +140,7 @@ struct Loaded {
 }
 
 /// Builds the session of one run (gate) from its `.meta` files.
-fn open_run(run: &str, metas: Vec<MetaFile>, options: &OpenOptions) -> Result<Session> {
+fn open_run(run: &str, metas: Vec<MetaFile>, options: &OpenOptions) -> Result<Dataset> {
     let mut loaded = Vec::new();
     for f in metas {
         let meta = Meta::load(&f.path)?;
@@ -224,7 +224,7 @@ struct Ttl {
 
 #[derive(Default)]
 struct Builder {
-    session: Session,
+    session: Dataset,
     warnings: Vec<String>,
     /// (probe label, probe channel) → index into `session.electrodes`.
     electrodes: BTreeMap<(String, usize), usize>,
@@ -713,7 +713,7 @@ impl Builder {
         (notes, unaligned)
     }
 
-    fn finish(mut self, run: &str, loaded: &[Loaded]) -> Result<Session> {
+    fn finish(mut self, run: &str, loaded: &[Loaded]) -> Result<Dataset> {
         let (align_notes, unaligned) = self.align();
         // Recordings on the reference clock: start and rate from the fit
         for p in std::mem::take(&mut self.pending) {
@@ -901,7 +901,7 @@ snsMnMaXaDw=1,0,1,1\nsnsSaveChanSubset=all\nfileCreateTime=2019-05-07T17:24:01\n
 
         assert!(SpikeGlx.detect(&cbin).is_some(), "a .cbin selects its run");
         let s = crate::testkit::check_reader(&SpikeGlx, &dir, &OpenOptions::default());
-        let names = |s: &Session| s.recordings.iter().map(|r| r.info().name.clone()).collect::<Vec<_>>();
+        let names = |s: &Dataset| s.recordings.iter().map(|r| r.info().name.clone()).collect::<Vec<_>>();
         assert_eq!(names(&s), names(&plain));
         let (ap, ap0) = (s.recording("imec0.ap").unwrap(), plain.recording("imec0.ap").unwrap());
         assert_eq!(ap.info().storage, "cbin (mtscomp)");

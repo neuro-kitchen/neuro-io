@@ -1,4 +1,4 @@
-//! Session tables (e.g. impedance checks) as `DynamicTable`s in `/analysis`. Columns whose
+//! The dataset's tables (e.g. impedance checks) as `DynamicTable`s in `/analysis`. Columns whose
 //! cells all parse as numbers are written as float64, others as text.
 
 use serde_json::json;

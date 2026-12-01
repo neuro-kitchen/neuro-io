@@ -1,7 +1,7 @@
 //! Tucker-Davis Technologies (TDT) blocks written by Synapse or OpenEx.
 //!
 //! A block folder holds a TSQ index, a TEV data file (or per-channel SEV files), and text
-//! sidecars. Every store becomes part of one [`Session`]:
+//! sidecars. Every store becomes part of one [`Dataset`]:
 //! streams → [`Recording`]s, epocs and scalars →
 //! [`EventSeries`](crate::EventSeries), snips →
 //! [`SnippetSeries`](crate::SnippetSeries), CSV exports → tables.
@@ -43,7 +43,7 @@ use version::TdtVersion;
 use crate::mapped::MappedFile;
 use crate::text::read_text;
 use crate::time::{format_iso, parse_iso};
-use crate::{Detection, Device, Error, OpenOptions, Provenance, Reader, Recording, Result, Session};
+use crate::{Dataset, Detection, Device, Error, OpenOptions, Provenance, Reader, Recording, Result};
 
 /// The TDT reader (Synapse / OpenEx blocks and tanks).
 pub struct Tdt;
@@ -93,7 +93,7 @@ impl Reader for Tdt {
         block::tank_blocks(path).iter().filter_map(|b| Some(b.file_name()?.to_string_lossy().into_owned())).collect()
     }
 
-    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Session> {
+    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Dataset> {
         if BlockFiles::find(path).is_some() {
             return open_block(path, options);
         }
@@ -118,8 +118,8 @@ impl Reader for Tdt {
     }
 }
 
-/// Reads a block folder (or any file inside it) into a [`Session`].
-pub fn open_block(path: &Path, options: &OpenOptions) -> Result<Session> {
+/// Reads a block folder (or any file inside it) into a [`Dataset`].
+pub fn open_block(path: &Path, options: &OpenOptions) -> Result<Dataset> {
     let files =
         BlockFiles::find(path).ok_or_else(|| Error::format("tdt", format!("no .tsq file in {}", path.display())))?;
     let tsq_map = MappedFile::open(&files.tsq)?;
@@ -169,7 +169,7 @@ pub fn open_block(path: &Path, options: &OpenOptions) -> Result<Session> {
         }
     }
 
-    let mut session = Session::default();
+    let mut session = Dataset::default();
     let block_end = index.stop.map_or(0.0, |s| s - index.start);
 
     // Streams and snips read from the TEV
@@ -345,7 +345,7 @@ mod tests {
     }
 
     /// Opens through the shared reader conformance checks (detection, invariants, reads).
-    fn conform(path: &Path, options: OpenOptions) -> Session {
+    fn conform(path: &Path, options: OpenOptions) -> Dataset {
         crate::testkit::check_reader(&Tdt, path, &options)
     }
 

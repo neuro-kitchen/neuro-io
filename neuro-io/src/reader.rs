@@ -1,12 +1,12 @@
-//! What a format crate implements: recognizing its files and opening them into a [`Session`].
+//! What a format crate implements: recognizing its files and opening them into a [`Dataset`].
 //! Readers are collected by `nc-convert`'s registry; nothing here knows which ones exist.
 
 use std::path::Path;
 
 use crate::Result;
 
+use crate::dataset::Dataset;
 use crate::options::OpenOptions;
-use crate::session::Session;
 
 /// How far a reader has been checked (shown by `neuro-convert formats` and the app).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -69,8 +69,8 @@ pub trait Reader: Send + Sync {
     fn containers(&self, _path: &Path) -> Vec<String> {
         Vec::new()
     }
-    /// Reads `path` into a [`Session`]. Continuous data and snippet waveforms are not read here, only served on demand.
-    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Session>;
+    /// Reads `path` into a [`Dataset`]. Continuous data and snippet waveforms are not read here, only served on demand.
+    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Dataset>;
 }
 
 /// A reader's claim on a path.

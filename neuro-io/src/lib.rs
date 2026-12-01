@@ -3,8 +3,8 @@
 //!
 //! - [`Recording`]: a continuous multi-channel signal read in bounded chunks (channels, rate,
 //!   scaling, a sample range at a time), so hours-long files never sit in memory.
-//! - [`Session`]: everything one recording session produced (recordings, events, snippets,
-//!   electrodes, tables, metadata, provenance). [`Session::validate`] checks its invariants.
+//! - [`Dataset`]: everything read from one recording session (recordings, events, snippets,
+//!   electrodes, tables, metadata, provenance). [`Dataset::validate`] checks its invariants.
 //! - [`Reader`]: what a format module implements to be detected and opened; [`testkit`] holds
 //!   the conformance checks every reader runs.
 //! - [`Sorting`]: spike times and unit ids of a spike sorting, with optional amplitudes, templates
@@ -51,6 +51,7 @@ pub mod text;
 pub mod time;
 
 // The model
+pub mod dataset;
 pub mod electrodes;
 pub mod events;
 pub mod issue;
@@ -60,7 +61,6 @@ pub mod options;
 pub mod provenance;
 pub mod reader;
 pub mod recording;
-pub mod session;
 pub mod snippets;
 pub mod sorting;
 pub mod table;
@@ -91,18 +91,18 @@ pub mod tdt;
 #[allow(missing_docs)] // from dspk: fields not documented yet
 pub mod zarr;
 
+pub use dataset::Dataset;
 pub use electrodes::{ChannelRef, Electrode, ElectrodeGroup};
 pub use error::{Error, Result};
 pub use events::EventSeries;
 pub use issue::{Issue, Level, Target};
 pub use memory::MemoryRecording;
-pub use metadata::{Device, SessionMetadata, Subject};
+pub use metadata::{DatasetMetadata, Device, Subject};
 pub use options::OpenOptions;
 pub use provenance::{Checksum, Provenance, SourceFile};
 pub use reader::{Detection, Maturity, Reader};
 pub use recording::{Calibration, ChannelInfo, Recording, RecordingInfo, SignalKind, check_read};
 pub use sample::{MemoryOrder, SampleType};
-pub use session::Session;
 pub use snippets::{MemoryWaveforms, SNIPPET_BLOCK, SnippetSeries, Waveforms};
 pub use sorting::{Sorting, SortingFormat, detect_sorting};
 pub use table::Table;

@@ -25,7 +25,7 @@ use zarrs::storage::ReadableStorageTraits;
 use crate::nwb::Progress;
 use crate::nwb::mapping::NwbPlan;
 use crate::nwb::types::series::{Storage, regular_rate};
-use crate::{Error, Issue, Recording, Result, SampleType, Session, SnippetSeries};
+use crate::{Dataset, Error, Issue, Recording, Result, SampleType, SnippetSeries};
 
 /// Hash algorithm of the digests (recorded in reports).
 pub const ALGORITHM: &str = "xxh3-64";
@@ -234,7 +234,7 @@ fn f32_bytes(v: &[f32]) -> Vec<u8> {
 }
 
 /// Every array with sample data that `plan` writes, with its expected content.
-fn targets<'a>(session: &'a Session, plan: &NwbPlan) -> Vec<Target<'a>> {
+fn targets<'a>(session: &'a Dataset, plan: &NwbPlan) -> Vec<Target<'a>> {
     let mut out = Vec::new();
     for s in &plan.series {
         let rec = session.recordings[s.recording].as_ref();
@@ -448,7 +448,7 @@ struct Work {
 /// digests and one error per array whose content differs (or cannot be read). `progress` counts
 /// values compared; `cancel` stops between blocks with [`Error::Cancelled`].
 pub fn verify(
-    session: &Session,
+    session: &Dataset,
     plan: &NwbPlan,
     dest: &Path,
     level: VerifyLevel,

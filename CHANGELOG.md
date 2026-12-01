@@ -12,7 +12,7 @@ headed `## [x.y.z] - YYYY-MM-DD`.
 - The repository: a Cargo workspace, licences, CI (fmt, clippy, tests, packaging), cargo-deny and
   the release workflow.
 - One crate, `neuro-io`, with no default features: the model from neuro-convert's nc-core and
-  nc-base (`Recording`, `Session`, `Reader`, events, snippets, electrodes, metadata, provenance,
+  nc-base (`Recording`, `Dataset` (nc-core's `Session`, with `DatasetMetadata`), `Reader`, events, snippets, electrodes, metadata, provenance,
   validation, the `testkit` conformance checks; errors, sample types, decoding, memory maps),
   plus `Recording::chunk_samples`, the `Sorting` type with `SortingFormat` / `detect_sorting`,
   `.npy`, dense templates and probe geometry from dsp-kitchen.

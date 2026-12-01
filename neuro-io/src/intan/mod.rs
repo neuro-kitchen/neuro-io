@@ -39,8 +39,8 @@ use std::sync::Arc;
 
 use crate::mapped::MappedFile;
 use crate::{
-    Calibration, ChannelInfo, ChannelRef, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
-    MemoryOrder, OpenOptions, Provenance, Reader, RecordingInfo, Result, SampleType, Session, SignalKind,
+    Calibration, ChannelInfo, ChannelRef, Dataset, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
+    MemoryOrder, OpenOptions, Provenance, Reader, RecordingInfo, Result, SampleType, SignalKind,
 };
 use data::{Column, Decode, IntanRecording, Place, high_periods, raw32};
 use header::{Header, Kind, Signal};
@@ -169,7 +169,7 @@ impl Reader for Intan {
         }
     }
 
-    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Session> {
+    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Dataset> {
         let layout = layout(path, options.block.as_deref())?;
         let header_file = match &layout {
             Layout::Traditional(f) => f.clone(),
@@ -180,7 +180,7 @@ impl Reader for Intan {
         let mut b = Builder {
             options,
             h: &h,
-            session: Session::default(),
+            session: Dataset::default(),
             warnings: Vec::new(),
             files: vec![header_file.clone()],
             samples: 0,
@@ -236,7 +236,7 @@ struct Stream {
 struct Builder<'a> {
     options: &'a OpenOptions,
     h: &'a Header,
-    session: Session,
+    session: Dataset,
     warnings: Vec<String>,
     files: Vec<PathBuf>,
     /// Samples at the full rate.
@@ -645,7 +645,7 @@ impl Builder<'_> {
         Ok(())
     }
 
-    fn finish(mut self, name: String, layout: &Layout) -> Result<Session> {
+    fn finish(mut self, name: String, layout: &Layout) -> Result<Dataset> {
         let h = self.h;
         let model = if h.kind == Kind::Rhd { "RHD" } else { "RHS" };
         // Electrodes: one per amplifier channel, one group per port

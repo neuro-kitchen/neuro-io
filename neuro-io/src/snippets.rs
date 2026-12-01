@@ -74,7 +74,7 @@ pub struct SnippetSeries {
     pub waveforms: Arc<dyn Waveforms>,
     /// Unit of the waveform values (`V`).
     pub unit: String,
-    /// Electrode (index into `Session::electrodes`) of each source channel; filled by the reader
+    /// Electrode (index into `Dataset::electrodes`) of each source channel; filled by the reader
     /// or by `neuro_io_nwb::MetadataFile::apply`. Channels without one are not written.
     pub electrodes: BTreeMap<u16, usize>,
 }

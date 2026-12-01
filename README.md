@@ -10,7 +10,7 @@ recordings through it, and it depends on none of them (no GPU or compute stack: 
 ## One crate, a feature per format
 
 `neuro-io` with no features is the model (`Recording`: channels, rate, scaling, a sample range at
-a time; `Session`: recordings, events, snippets, electrodes, metadata, provenance; `Reader`;
+a time; `Dataset`: recordings, events, snippets, electrodes, metadata, provenance; `Reader`;
 `Sorting`) and its primitives (errors, sample types, decoding, memory maps, `.npy`, probe
 geometry), on three small dependencies. Each format is a module behind its feature:
 
@@ -32,8 +32,8 @@ geometry), on three small dependencies. Each format is a module behind its featu
 use neuro_io::{OpenOptions, Reader, Recording};
 
 // neuro-io = { version = "0.0.1", features = ["spikeglx"] }
-let session = neuro_io::spikeglx::SpikeGlx.open("run_g0".as_ref(), &OpenOptions::default())?;
-let ap = session.recording("imec0.ap").unwrap();
+let dataset = neuro_io::spikeglx::SpikeGlx.open("run_g0".as_ref(), &OpenOptions::default())?;
+let ap = dataset.recording("imec0.ap").unwrap();
 let mut out = vec![0.0f32; 2 * 30_000];
 ap.read(&[0, 1], 0..30_000, &mut out)?; // channel-major, volts
 ```

@@ -1,8 +1,8 @@
-//! Merging the user's metadata file into a [`Session`]: electrode groups, the electrodes of
+//! Merging the user's metadata file into a [`Dataset`]: electrode groups, the electrodes of
 //! streams declared electrical, impedances from session tables, and the electrodes of snippet
 //! channels. After this, writers find everything about electrodes in the session itself.
 
-use crate::{ChannelRef, Electrode, ElectrodeGroup, Issue, Session, Table, Target};
+use crate::{ChannelRef, Dataset, Electrode, ElectrodeGroup, Issue, Table, Target};
 
 use crate::nwb::metadata_file::{ImpedanceSpec, MetadataFile, StreamType};
 
@@ -11,7 +11,7 @@ impl MetadataFile {
     /// same-named groups from the reader (keeping the reader's device unless one is declared);
     /// electrodes and positions supplied by the reader are kept, only their group is reassigned.
     /// Returns problems that make a declaration unusable.
-    pub fn apply(&self, session: &mut Session) -> Vec<Issue> {
+    pub fn apply(&self, session: &mut Dataset) -> Vec<Issue> {
         let mut issues = Vec::new();
         for g in &self.electrode_groups {
             let declared = ElectrodeGroup {
@@ -35,7 +35,7 @@ impl MetadataFile {
     }
 
     /// Streams declared `electrical` with an `electrode_group`: one electrode per channel.
-    fn apply_streams(&self, session: &mut Session, issues: &mut Vec<Issue>) {
+    fn apply_streams(&self, session: &mut Dataset, issues: &mut Vec<Issue>) {
         let names: Vec<String> = session.recordings.iter().map(|r| r.info().name.clone()).collect();
         for name in names {
             let spec = self.stream(&name);
@@ -73,7 +73,7 @@ impl MetadataFile {
 
     /// Fills missing impedances of each group's continuous channels from its impedance table:
     /// channel `c` (0-based) reads column `<prefix><c + 1>`.
-    fn apply_impedances(&self, session: &mut Session, issues: &mut Vec<Issue>) {
+    fn apply_impedances(&self, session: &mut Dataset, issues: &mut Vec<Issue>) {
         for g in &self.electrode_groups {
             let Some(spec) = &g.impedance else { continue };
             let Some(table) = session.tables.iter().find(|t| t.name == spec.table) else {
@@ -98,7 +98,7 @@ impl MetadataFile {
 
     /// Snippet stores with an `electrode_group`: source channel `c` is the `c`-th channel of the
     /// group's first recording; a group without recordings gets one contact per channel.
-    fn apply_snippets(&self, session: &mut Session, issues: &mut Vec<Issue>) {
+    fn apply_snippets(&self, session: &mut Dataset, issues: &mut Vec<Issue>) {
         for si in 0..session.snippets.len() {
             let name = session.snippets[si].name.clone();
             let spec = self.snippet(&name);
@@ -203,8 +203,8 @@ mod tests {
         assert_eq!(impedance(&t, &first, 2), Some(400.0));
     }
 
-    fn session() -> Session {
-        let mut s = Session::default();
+    fn session() -> Dataset {
+        let mut s = Dataset::default();
         s.recordings.push(Arc::new(MemoryRecording::new("EMG1", vec![0.0; 6], 3, 1000.0, "V").unwrap()));
         s.recordings.push(Arc::new(MemoryRecording::new("Temp", vec![0.0; 2], 1, 10.0, "a.u.").unwrap()));
         let snip = |name: &str, channels: Vec<u16>| SnippetSeries {

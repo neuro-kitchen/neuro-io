@@ -16,7 +16,7 @@ fn data_dir() -> PathBuf {
         .join("raw/intan")
 }
 
-fn names(s: &neuro_io::Session) -> Vec<String> {
+fn names(s: &neuro_io::Dataset) -> Vec<String> {
     let mut v: Vec<String> = s.recordings.iter().map(|r| r.info().name.clone()).collect();
     v.sort();
     v

@@ -1,16 +1,16 @@
-//! Session-level metadata: identification, subject, devices, notes.
+//! Dataset-level metadata: identification, subject, devices, notes.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// Session-level metadata. Inputs fill what their files carry; the user's metadata file fills
+/// Dataset-level metadata. Inputs fill what their files carry; the user's metadata file fills
 /// the rest before exporting (NWB requires e.g. `start_time`, `description`, subject species).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct SessionMetadata {
+pub struct DatasetMetadata {
     /// NWB identifier; `None` = a new UUID at export.
     pub identifier: Option<String>,
-    /// Session description (NWB requires one).
+    /// Session description (NWB `session_description`, required).
     pub description: Option<String>,
     /// ISO 8601 local time as recorded (time zone added from user metadata when known).
     pub start_time: Option<String>,

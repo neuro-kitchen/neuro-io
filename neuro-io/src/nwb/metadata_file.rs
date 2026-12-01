@@ -14,7 +14,7 @@ use crate::{Error, Result};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MetadataFile {
-    /// Session description, time, people, lab.
+    /// Session description, time, people, lab (NWB session fields).
     pub session: SessionSection,
     /// The animal or person recorded.
     pub subject: SubjectSection,
@@ -202,7 +202,7 @@ impl MetadataFile {
 
     /// A starting point for `session`: the recorded subject id and the reader's electrode groups
     /// (so their location can be filled in); everything else left for the user.
-    pub fn template(session: &crate::Session) -> Self {
+    pub fn template(session: &crate::Dataset) -> Self {
         let mut m = Self::default();
         m.subject.id = session.metadata.subject.id.clone();
         m.electrode_groups = session

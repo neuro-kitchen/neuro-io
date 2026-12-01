@@ -25,9 +25,8 @@ use std::sync::Arc;
 
 use crate::mapped::MappedFile;
 use crate::{
-    Calibration, ChannelInfo, Device, Electrode, ElectrodeGroup, Error, EventSeries, MemoryOrder, OpenOptions,
-    Provenance, Recording, RecordingInfo, Result, SampleType, Session, SignalKind, SnippetSeries, Waveforms,
-    check_read,
+    Calibration, ChannelInfo, Dataset, Device, Electrode, ElectrodeGroup, Error, EventSeries, MemoryOrder, OpenOptions,
+    Provenance, Recording, RecordingInfo, Result, SampleType, SignalKind, SnippetSeries, Waveforms, check_read,
 };
 
 const HEADER: usize = 1024;
@@ -319,8 +318,8 @@ fn processor_names(settings: &str) -> BTreeMap<String, String> {
 }
 
 /// Opens start `start` of the legacy folder `dir`.
-pub fn open(dir: &Path, start: u32, options: &OpenOptions) -> Result<Session> {
-    let mut s = Session::default();
+pub fn open(dir: &Path, start: u32, options: &OpenOptions) -> Result<Dataset> {
+    let mut s = Dataset::default();
     let mut warnings = Vec::new();
     let mut paths = Vec::new();
     let settings_path = [dir.join(format!("settings_{start}.xml")), dir.join("settings.xml")]

@@ -7,15 +7,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use neuro_io::nwb::{self as nwb, MetadataFile, NwbOptions};
-use neuro_io::{Device, EventSeries, MemoryRecording, MemoryWaveforms, Session, SnippetSeries, Table};
+use neuro_io::{Dataset, Device, EventSeries, MemoryRecording, MemoryWaveforms, SnippetSeries, Table};
 
 /// `<workspace>/target/nwb-test`: stores are kept for the Python read-back.
 fn out_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/nwb-test")
 }
 
-fn session() -> Session {
-    let mut s = Session::default();
+fn session() -> Dataset {
+    let mut s = Dataset::default();
     s.metadata.start_time = Some("2025-02-26T15:25:56".into());
     s.metadata.experiment = Some("synthetic".into());
     s.metadata.subject.id = Some("rat1".into());
@@ -291,7 +291,7 @@ fn uncalibrated_streams_without_conversion_are_flagged() {
 #[test]
 fn reader_electrodes_make_electrical_series_with_positions() {
     use neuro_io::{ChannelRef, Electrode, ElectrodeGroup};
-    let mut s = Session::default();
+    let mut s = Dataset::default();
     s.metadata.start_time = Some("2025-02-26T15:25:56-05:00".into());
     s.recordings
         .push(Arc::new(MemoryRecording::new("ap", (0..400).map(|v| v as f32).collect(), 2, 1000.0, "V").unwrap()));
@@ -337,7 +337,7 @@ fn reader_electrodes_make_electrical_series_with_positions() {
         MetadataFile::parse("session: { description: probe test }\nstreams:\n  ap: { type: timeseries }\n").unwrap();
     assert_eq!(nwb::plan(&mut s, &as_ts, || "id".into()).series[0].electrodes, None);
     // And electrical without electrodes is an error
-    let mut bare = Session::default();
+    let mut bare = Dataset::default();
     bare.metadata.start_time = s.metadata.start_time.clone();
     bare.recordings.push(Arc::new(MemoryRecording::new("ap", vec![0.0; 4], 2, 1000.0, "V").unwrap()));
     let electrical =

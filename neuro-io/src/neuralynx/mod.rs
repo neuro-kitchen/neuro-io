@@ -36,9 +36,9 @@ use std::sync::Arc;
 
 use crate::mapped::MappedFile;
 use crate::{
-    Calibration, ChannelInfo, ChannelRef, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
-    MemoryOrder, OpenOptions, Provenance, Reader, RecordingInfo, Result, SampleType, Session, SignalKind,
-    SnippetSeries, Waveforms,
+    Calibration, ChannelInfo, ChannelRef, Dataset, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
+    MemoryOrder, OpenOptions, Provenance, Reader, RecordingInfo, Result, SampleType, SignalKind, SnippetSeries,
+    Waveforms,
 };
 use header::Header;
 use ncs::{NcsFile, NcsRecording};
@@ -149,7 +149,7 @@ impl Reader for Neuralynx {
         if all.len() > 1 { all.into_iter().map(|(n, _)| n).collect() } else { Vec::new() }
     }
 
-    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Session> {
+    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Dataset> {
         let all = container_names(path);
         let dir = match (&options.block, all.len()) {
             (Some(name), _) => all
@@ -225,8 +225,8 @@ fn i16_at(b: &[u8], at: usize) -> i16 {
     i16::from_le_bytes([b[at], b[at + 1]])
 }
 
-fn open_folder(dir: &Path, options: &OpenOptions) -> Result<Session> {
-    let mut s = Session::default();
+fn open_folder(dir: &Path, options: &OpenOptions) -> Result<Dataset> {
+    let mut s = Dataset::default();
     let mut warnings = Vec::new();
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| Error::io(dir, e))?
@@ -371,7 +371,7 @@ fn open_folder(dir: &Path, options: &OpenOptions) -> Result<Session> {
     // Recordings and electrodes (one per AD channel)
     let mut electrode_of: BTreeMap<i64, usize> = BTreeMap::new();
     let group = "Neuralynx".to_string();
-    let mut electrode = |s: &mut Session, ad: i64, label: &str| -> usize {
+    let mut electrode = |s: &mut Dataset, ad: i64, label: &str| -> usize {
         *electrode_of.entry(ad).or_insert_with(|| {
             if s.electrode_group(&group).is_none() {
                 s.electrode_groups.push(ElectrodeGroup {

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::electrodes::{Electrode, ElectrodeGroup};
 use super::events::EventSeries;
-use super::metadata::SessionMetadata;
+use super::metadata::DatasetMetadata;
 use super::provenance::Provenance;
 use super::recording::Recording;
 use super::snippets::SnippetSeries;
@@ -12,9 +12,9 @@ use super::table::Table;
 
 /// Everything read from one recording session: what inputs produce and outputs consume.
 #[derive(Default)]
-pub struct Session {
+pub struct Dataset {
     /// Identification, subject, devices, notes.
-    pub metadata: SessionMetadata,
+    pub metadata: DatasetMetadata,
     /// Continuous signals.
     pub recordings: Vec<Arc<dyn Recording>>,
     /// Event series (TTL, epocs, markers, scalars).
@@ -31,7 +31,7 @@ pub struct Session {
     pub provenance: Provenance,
 }
 
-impl Session {
+impl Dataset {
     /// The recording named `name`.
     pub fn recording(&self, name: &str) -> Option<&Arc<dyn Recording>> {
         self.recordings.iter().find(|r| r.info().name == name)
@@ -47,7 +47,7 @@ impl Session {
         self.electrode_groups.iter().find(|g| g.name == name)
     }
 
-    /// The electrode (index into [`Session::electrodes`]) of every channel of `recording`, in
+    /// The electrode (index into [`Dataset::electrodes`]) of every channel of `recording`, in
     /// channel order; `None` for channels without one.
     pub fn channel_electrodes(&self, recording: &str) -> Vec<Option<usize>> {
         let channels = self.recording(recording).map_or(0, |r| r.info().channel_count());

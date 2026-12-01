@@ -1,16 +1,16 @@
-//! Session + user metadata → an NWB plan: what is written where, and what is missing.
+//! Dataset + user metadata → an NWB plan: what is written where, and what is missing.
 //!
 //! Electrodes come from the session (reader-supplied, or merged from the metadata file by
 //! `MetadataFile::apply`); the metadata file here only decides naming, units and inclusion.
 
 use crate::nwb::metadata_file::{MetadataFile, StreamType};
 use crate::time::{format_iso, parse_iso};
-use crate::{Calibration, Device, Issue, Level, Session, Target};
+use crate::{Calibration, Dataset, Device, Issue, Level, Target};
 
 /// NWB file-level fields, resolved.
 #[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct FileFields {
-    /// Session description.
+    /// Session description (NWB `session_description`).
     pub description: String,
     /// Unique identifier (UUID when the metadata gives none).
     pub identifier: String,
@@ -67,7 +67,7 @@ pub struct GroupPlan {
 /// One continuous signal to write.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SeriesPlan {
-    /// Index into `Session::recordings`.
+    /// Index into `Dataset::recordings`.
     pub recording: usize,
     /// Source name of the recording.
     pub source: String,
@@ -87,7 +87,7 @@ pub struct SeriesPlan {
 /// `TimeSeries` in `/acquisition`.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct EventPlan {
-    /// Index into `Session::events`.
+    /// Index into `Dataset::events`.
     pub event: usize,
     /// Source name of the event series.
     pub source: String,
@@ -103,7 +103,7 @@ pub struct EventPlan {
 /// units (non-zero sort codes) in `/units`.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SnippetPlan {
-    /// Index into `Session::snippets`.
+    /// Index into `Dataset::snippets`.
     pub snippet: usize,
     /// Source name of the snippet store.
     pub source: String,
@@ -120,7 +120,7 @@ pub struct SnippetPlan {
 /// One table to write in `/analysis`.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct TablePlan {
-    /// Index into `Session::tables`.
+    /// Index into `Dataset::tables`.
     pub table: usize,
     /// Output name.
     pub name: String,
@@ -184,7 +184,7 @@ fn field(path: &str) -> Target {
 /// Decides what to write for `session` under `meta`: names, units, storage, inclusion, file
 /// fields, and the issues. Electrodes must already be in the session ([`crate::nwb::plan`] applies the
 /// metadata file first). `new_identifier` is called only when the metadata gives no identifier.
-pub fn resolve(session: &Session, meta: &MetadataFile, new_identifier: impl FnOnce() -> String) -> NwbPlan {
+pub fn resolve(session: &Dataset, meta: &MetadataFile, new_identifier: impl FnOnce() -> String) -> NwbPlan {
     let mut plan = NwbPlan::default();
     let issues = &mut plan.issues;
     let sm = &session.metadata;
@@ -519,7 +519,7 @@ mod tests {
     fn test_issues_point_at_what_fixes_them() {
         use crate::MemoryRecording;
         use crate::nwb::StreamSpec;
-        let mut s = Session::default();
+        let mut s = Dataset::default();
         s.metadata.start_time = Some("2025-02-26T15:25:56".into());
         s.recordings.push(std::sync::Arc::new(MemoryRecording::new("ap", vec![0.0; 4], 2, 1000.0, "V").unwrap()));
         let mut meta = MetadataFile::default();
@@ -538,7 +538,7 @@ mod tests {
         let mut meta = MetadataFile::default();
         meta.session.start_time = Some("2025-02-26T16:00:00".into());
         meta.session.timezone = Some("-05:00".into());
-        let plan = resolve(&Session::default(), &meta, || "id".into());
+        let plan = resolve(&Dataset::default(), &meta, || "id".into());
         assert!(
             plan.file.start_time.starts_with("2025-02-26T16:00:00") && plan.file.start_time.ends_with("-05:00"),
             "{}",

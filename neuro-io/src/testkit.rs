@@ -2,11 +2,11 @@
 //! each of its fixtures:
 //!
 //! ```ignore
-//! let session = neuro_io::testkit::check_reader(&MyReader, &fixture, &OpenOptions::default());
+//! let dataset = neuro_io::testkit::check_reader(&MyReader, &fixture, &OpenOptions::default());
 //! ```
 //!
 //! It panics with a description of the first broken rule: the reader must claim its own files,
-//! produce a session that passes [`Session::validate`], and serve consistent chunked reads.
+//! produce a dataset that passes [`Dataset::validate`], and serve consistent chunked reads.
 
 use std::ops::Range;
 use std::path::Path;
@@ -14,17 +14,17 @@ use std::path::Path;
 use crate::codec::decode_into;
 
 use crate::Error;
+use crate::dataset::Dataset;
 use crate::issue::Level;
 use crate::options::OpenOptions;
 use crate::reader::Reader;
 use crate::recording::Recording;
-use crate::session::Session;
 
 /// Samples per window read by [`check_recording`].
 const WINDOW: u64 = 4096;
 
-/// Detects and opens `path` with `reader`, then checks the session and every recording.
-pub fn check_reader(reader: &dyn Reader, path: &Path, options: &OpenOptions) -> Session {
+/// Detects and opens `path` with `reader`, then checks the dataset and every recording.
+pub fn check_reader(reader: &dyn Reader, path: &Path, options: &OpenOptions) -> Dataset {
     let name = reader.name();
     let d = reader.detect(path).unwrap_or_else(|| panic!("{name}: does not detect its own fixture {}", path.display()));
     assert_eq!(d.format, name, "{name}: detection names another format");
@@ -156,8 +156,8 @@ mod tests {
         fn detect(&self, _: &Path) -> Option<Detection> {
             Some(Detection { format: "fixture", version: None, confidence: 1.0 })
         }
-        fn open(&self, _: &Path, _: &OpenOptions) -> crate::Result<Session> {
-            let mut s = Session::default();
+        fn open(&self, _: &Path, _: &OpenOptions) -> crate::Result<Dataset> {
+            let mut s = Dataset::default();
             let data: Vec<f32> = (0..3 * 10_000).map(|v| v as f32).collect();
             s.recordings.push(Arc::new(MemoryRecording::new("R", data, 3, 1000.0, "V").unwrap()));
             s.provenance.format = "fixture".into();

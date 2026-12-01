@@ -1,18 +1,18 @@
 //! `/general/extracellular_ephys`: electrode groups and the electrodes table, one row per
-//! `Session::electrodes` entry in order (so a session electrode index is its table row).
+//! `Dataset::electrodes` entry in order (so a session electrode index is its table row).
 
 use serde_json::json;
 
 use super::{column, typed, typed_with};
 use crate::nwb::backend::{Attrs, Backend};
 use crate::nwb::mapping::NwbPlan;
-use crate::{Result, Session};
+use crate::{Dataset, Result};
 
 /// Path of the electrodes table.
 pub const TABLE_PATH: &str = "/general/extracellular_ephys/electrodes";
 
 /// Writes the electrode groups and the electrodes table.
-pub fn write(b: &dyn Backend, plan: &NwbPlan, session: &Session) -> Result<()> {
+pub fn write(b: &dyn Backend, plan: &NwbPlan, session: &Dataset) -> Result<()> {
     if plan.groups.is_empty() && session.electrodes.is_empty() {
         return Ok(());
     }

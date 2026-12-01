@@ -1,4 +1,4 @@
-//! Invariants every [`Session`] must hold, whatever reader produced it. Writers rely on them, so
+//! Invariants every [`Dataset`] must hold, whatever reader produced it. Writers rely on them, so
 //! an error here means a broken reader (or a broken metadata merge), not a user mistake.
 //! Checks only look at descriptions and in-memory data; continuous samples are not read.
 
@@ -6,11 +6,11 @@ use std::collections::BTreeSet;
 
 use crate::time::parse_iso;
 
+use crate::dataset::Dataset;
 use crate::issue::Issue;
-use crate::session::Session;
 
-impl Session {
-    /// Problems with this session's structure: errors break outputs, warnings are suspicious.
+impl Dataset {
+    /// Problems with this dataset's structure: errors break outputs, warnings are suspicious.
     pub fn validate(&self) -> Vec<Issue> {
         let mut issues = Vec::new();
         let mut err = |m: String| issues.push(Issue::error(m));
@@ -109,7 +109,7 @@ impl Session {
         for e in &self.electrodes {
             let what = format!("electrode {:?}", e.name);
             if !groups.contains(e.group.as_str()) {
-                err(format!("{what}: group {:?} is not an electrode group of the session", e.group));
+                err(format!("{what}: group {:?} is not an electrode group of the dataset", e.group));
             }
             for c in &e.channels {
                 match self.recording(&c.recording) {
@@ -141,7 +141,7 @@ impl Session {
         for g in &self.electrode_groups {
             if let Some(d) = g.device.as_ref().filter(|d| !self.metadata.devices.iter().any(|x| &x.name == *d)) {
                 issues.push(Issue::warning(format!(
-                    "electrode group {:?}: device {d:?} is not a device of the session",
+                    "electrode group {:?}: device {d:?} is not a device of the dataset",
                     g.name
                 )));
             }
@@ -164,15 +164,15 @@ mod tests {
     use std::sync::Arc;
 
     use crate::electrodes::{ChannelRef, Electrode, ElectrodeGroup};
-    use crate::{EventSeries, Level, MemoryRecording, Session, SnippetSeries};
+    use crate::{Dataset, EventSeries, Level, MemoryRecording, SnippetSeries};
 
-    fn errors(s: &Session) -> Vec<String> {
+    fn errors(s: &Dataset) -> Vec<String> {
         s.validate().into_iter().filter(|i| i.level == Level::Error).map(|i| i.message).collect()
     }
 
     #[test]
-    fn test_valid_session_has_no_issues() {
-        let mut s = Session::default();
+    fn test_valid_dataset_has_no_issues() {
+        let mut s = Dataset::default();
         s.metadata.start_time = Some("2025-02-26T15:25:56".into());
         s.recordings.push(Arc::new(MemoryRecording::new("A", vec![0.0; 4], 2, 10.0, "V").unwrap()));
         s.events.push(EventSeries {
@@ -205,8 +205,8 @@ mod tests {
     }
 
     #[test]
-    fn test_broken_sessions_are_reported() {
-        let mut s = Session::default();
+    fn test_broken_datasets_are_reported() {
+        let mut s = Dataset::default();
         s.metadata.start_time = Some("yesterday".into());
         s.recordings.push(Arc::new(MemoryRecording::new("A", vec![0.0; 4], 2, 10.0, "V").unwrap()));
         s.recordings.push(Arc::new(MemoryRecording::new("A", vec![0.0; 2], 1, 0.0, "V").unwrap()));

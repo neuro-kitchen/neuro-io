@@ -36,9 +36,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::{
-    Calibration, ChannelInfo, ChannelRef, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
-    MemoryOrder, OpenOptions, Provenance, Reader, RecordingInfo, Result, SampleType, Session, SignalKind,
-    SnippetSeries,
+    Calibration, ChannelInfo, ChannelRef, Dataset, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
+    MemoryOrder, OpenOptions, Provenance, Reader, RecordingInfo, Result, SampleType, SignalKind, SnippetSeries,
 };
 use nev::{Nev, NevWaveforms};
 use nsx::{Nsx, NsxRecording};
@@ -215,7 +214,7 @@ impl Reader for Blackrock {
         if all.len() > 1 { all.into_iter().map(|(n, _, _)| n).collect() } else { Vec::new() }
     }
 
-    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Session> {
+    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Dataset> {
         let all = containers(path)?;
         let chosen = match (&options.block, all.len()) {
             (Some(name), _) => all
@@ -251,9 +250,9 @@ fn origin_iso(o: &[u16; 8]) -> Option<String> {
     Some(format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", o[0], o[1], o[3], o[4], o[5], o[6], o[7]))
 }
 
-fn open_set(set: &FileSet, epoch: usize, options: &OpenOptions) -> Result<Session> {
+fn open_set(set: &FileSet, epoch: usize, options: &OpenOptions) -> Result<Dataset> {
     let opened = Opened::open(set)?;
-    let mut s = Session::default();
+    let mut s = Dataset::default();
     let mut warnings: Vec<String> = Vec::new();
     let mut files: Vec<PathBuf> = set.nsx.iter().map(|(_, p)| p.clone()).chain(set.nev.clone()).collect();
     files.sort();

@@ -45,9 +45,8 @@ use std::sync::Arc;
 use crate::mapped::MappedFile;
 use crate::time::format_iso;
 use crate::{
-    Calibration, ChannelInfo, ChannelRef, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
-    MemoryOrder, OpenOptions, Provenance, Reader, Recording, RecordingInfo, Result, SampleType, Session, SignalKind,
-    check_read,
+    Calibration, ChannelInfo, ChannelRef, Dataset, Detection, Device, Electrode, ElectrodeGroup, Error, EventSeries,
+    MemoryOrder, OpenOptions, Provenance, Reader, Recording, RecordingInfo, Result, SampleType, SignalKind, check_read,
 };
 use npy::Npy;
 use serde_json::Value;
@@ -145,7 +144,7 @@ impl Reader for OpenEphys {
         if recs.len() > 1 { recs.iter().map(|r| container_name(path, r)).collect() } else { Vec::new() }
     }
 
-    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Session> {
+    fn open(&self, path: &Path, options: &OpenOptions) -> Result<Dataset> {
         let recs = recordings(path);
         if recs.is_empty() {
             let all = legacy_containers(path);
@@ -346,13 +345,13 @@ fn software_time(sync: &str) -> Option<f64> {
         .map(|ms| ms / 1000.0)
 }
 
-fn open_recording(rec: &Path, options: &OpenOptions) -> Result<Session> {
+fn open_recording(rec: &Path, options: &OpenOptions) -> Result<Dataset> {
     let oebin_path = rec.join("structure.oebin");
     let oebin: Value =
         serde_json::from_str(&std::fs::read_to_string(&oebin_path).map_err(|e| Error::io(&oebin_path, e))?)
             .map_err(|e| Error::format("openephys", format!("{}: {e}", oebin_path.display())))?;
     let gui = oebin.get("GUI version").and_then(Value::as_str).unwrap_or("?").to_string();
-    let mut s = Session::default();
+    let mut s = Dataset::default();
     let mut warnings = Vec::new();
     let mut files = vec![oebin_path.clone()];
     let settings_path = settings_for(rec);
