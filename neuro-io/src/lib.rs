@@ -76,7 +76,7 @@ pub mod blackrock;
 pub mod intan;
 #[cfg(feature = "neuralynx")]
 pub mod neuralynx;
-#[cfg(feature = "nwb")]
+#[cfg(feature = "nwb-read")]
 pub mod nwb;
 #[cfg(feature = "openephys")]
 pub mod openephys;

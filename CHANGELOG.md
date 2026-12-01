@@ -7,6 +7,19 @@ headed `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-01
+
+### Added
+
+- `nwb-read`: reading NWB stores in Zarr (acquisition series, `/units`, `/intervals`) without the
+  writer, also on `wasm32-unknown-unknown`; CI checks the browser build with `nwb-read`, `phy`
+  and `spikeglx`.
+
+### Changed
+
+- `nwb` is `nwb-read` plus the writer (planning, the backends, integrity, validation); the
+  writer's code is in `nwb::writer`, re-exported as before.
+
 ## [0.0.1] - 2026-12-01
 
 ### Added

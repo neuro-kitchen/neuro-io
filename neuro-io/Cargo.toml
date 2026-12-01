@@ -16,7 +16,10 @@ categories = ["science", "encoding"]
 # The model and primitives only: every format is opt-in
 default = []
 zarr = ["dep:zarrs", "dep:serde_json"]
-nwb = ["zarr", "dep:serde_json", "dep:serde_yaml_ng", "dep:uuid", "dep:xxhash-rust"]
+# Reading NWB stores in Zarr (also in a browser): acquisition series, `/units`, `/intervals`
+nwb-read = ["zarr", "dep:serde_json"]
+# Writing NWB 2.11 (Zarr; HDF5 with `nwb-hdf5`), and reading
+nwb = ["nwb-read", "dep:serde_yaml_ng", "dep:uuid", "dep:xxhash-rust"]
 # NWB on HDF5 (`.nwb`), linking the system HDF5 library (e.g. `dnf install hdf5-devel`)
 nwb-hdf5 = ["nwb", "dep:hdf5-metno", "dep:hdf5-metno-sys", "dep:ndarray", "dep:flate2"]
 # The same, with HDF5 built from source (needs cmake and a C compiler; no system package)

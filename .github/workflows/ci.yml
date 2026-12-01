@@ -85,3 +85,5 @@ jobs:
           key: wasm
       - run: cargo check --locked --target wasm32-unknown-unknown --no-default-features
       - run: cargo check --locked --target wasm32-unknown-unknown --no-default-features --features zarr
+      # What a browser build of an app reads: NWB stores, Phy folders, SpikeGLX runs
+      - run: cargo check --locked --target wasm32-unknown-unknown --no-default-features --features nwb-read,phy,spikeglx
