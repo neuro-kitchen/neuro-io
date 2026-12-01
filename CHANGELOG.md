@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to neuro-io are written here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/). The release notes of a tag are its section here,
+headed `## [x.y.z] - YYYY-MM-DD`.
+
+## [Unreleased]
+
+## [0.0.1] - 2026-12-01
+
+### Added
+
+- The repository: a Cargo workspace, licences, CI (fmt, clippy, tests, packaging), cargo-deny and
+  the release workflow.
+- One crate, `neuro-io`, with no default features: the model from neuro-convert's nc-core and
+  nc-base (`Recording`, `Dataset` (nc-core's `Session`, with `DatasetMetadata`), `Reader`, events, snippets, electrodes, metadata, provenance,
+  validation, the `testkit` conformance checks; errors, sample types, decoding, memory maps),
+  plus `Recording::chunk_samples`, the `Sorting` type with `SortingFormat` / `detect_sorting`,
+  `.npy`, dense templates and probe geometry from dsp-kitchen.
+- Vendor readers from neuro-convert, a feature each: `blackrock`, `intan`, `neuralynx`,
+  `openephys`, `spikeglx` (with mtscomp `.cbin` from dsp-kitchen), `tdt`; `readers` for all.
+- `zarr`: Zarr v3 helpers and `.sorting.zarr` (from dsp-kitchen).
+- `nwb`: the NWB 2.11 writer and the user metadata file (from neuro-convert), and the NWB-zarr
+  reader for series, `/units` and `/intervals` (from dsp-kitchen), which now reports values in
+  the series' unit (volts), not µV; `nwb-hdf5` / `nwb-hdf5-static` for HDF5.
+- `spikeglx` opens runs whose streams are mtscomp-compressed (`.cbin` + `.ch`) like `.bin` streams:
+  scaling and probe from the `.meta`; sync edges and TTL lines are not extracted from them.
+- `zarr` reads and writes the compressors pynwb / zarr-python stores use: gzip everywhere, and on
+  native targets zstd, blosc (lz4, zstd, zlib) and bz2 (C libraries; a wasm32 build has gzip).
+- `phy`: Phy / Kilosort 1–4 folders (from dsp-kitchen).
+- `to_sorting()` on `PhyFolder`, `SortingZarr` and `NwbUnitsTable`.
+- CI lints and tests with every feature and with none.
+- NOTICE.md: the formats and reference readers the code follows.
