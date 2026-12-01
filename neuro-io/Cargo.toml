@@ -1,6 +1,6 @@
 [package]
 name = "neuro-io"
-description = "Electrophysiology file formats without analysis: one Recording, Session and Sorting model; vendor readers (Blackrock, Intan, Neuralynx, Open Ephys, SpikeGLX, TDT), NWB, Zarr and Phy, a feature each"
+description = "Electrophysiology file formats without analysis: one Recording, Dataset and Sorting model; vendor readers (Blackrock, Intan, Neuralynx, Open Ephys, SpikeGLX, TDT), NWB, Zarr and Phy, a feature each"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

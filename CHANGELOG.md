@@ -7,6 +7,8 @@ headed `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-12-01
+
 ### Added
 
 - The repository: a Cargo workspace, licences, CI (fmt, clippy, tests, packaging), cargo-deny and
