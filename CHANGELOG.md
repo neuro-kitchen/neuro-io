@@ -9,5 +9,20 @@ headed `## [x.y.z] - YYYY-MM-DD`.
 
 ### Added
 
-- The repository: a Cargo workspace with the `neuro-io` crate (no API yet: in design), licences,
-  CI (fmt, clippy, tests, packaging), cargo-deny and the release workflow.
+- The repository: a Cargo workspace, licences, CI (fmt, clippy, tests, packaging), cargo-deny and
+  the release workflow.
+- One crate, `neuro-io`, with no default features: the model from neuro-convert's nc-core and
+  nc-base (`Recording`, `Session`, `Reader`, events, snippets, electrodes, metadata, provenance,
+  validation, the `testkit` conformance checks; errors, sample types, decoding, memory maps),
+  plus `Recording::chunk_samples`, the `Sorting` type with `SortingFormat` / `detect_sorting`,
+  `.npy`, dense templates and probe geometry from dsp-kitchen.
+- Vendor readers from neuro-convert, a feature each: `blackrock`, `intan`, `neuralynx`,
+  `openephys`, `spikeglx` (with mtscomp `.cbin` from dsp-kitchen), `tdt`; `readers` for all.
+- `zarr`: Zarr v3 helpers and `.sorting.zarr` (from dsp-kitchen).
+- `nwb`: the NWB 2.11 writer and the user metadata file (from neuro-convert), and the NWB-zarr
+  reader for series, `/units` and `/intervals` (from dsp-kitchen), which now reports values in
+  the series' unit (volts), not µV; `nwb-hdf5` / `nwb-hdf5-static` for HDF5.
+- `phy`: Phy / Kilosort 1–4 folders (from dsp-kitchen).
+- `to_sorting()` on `PhyFolder`, `SortingZarr` and `NwbUnitsTable`.
+- CI lints and tests with every feature and with none.
+- NOTICE.md: the formats and reference readers the code follows.

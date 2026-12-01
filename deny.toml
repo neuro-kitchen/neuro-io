@@ -43,3 +43,10 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+
+# The HDF5 sources (feature `nwb-hdf5-static`) carry the HDF Group's BSD-3-Clause-style
+# licence in a file only
+[[licenses.clarify]]
+crate = "hdf5-metno-src"
+expression = "BSD-3-Clause"
+license-files = [{ path = "ext/hdf5/LICENSE", hash = 0x221a80ac }]
