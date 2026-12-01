@@ -1,15 +1,51 @@
 [package]
 name = "neuro-io"
-description = "Electrophysiology recording formats for neuro-kitchen: one Recording API for readers and writers (in design)"
+description = "Electrophysiology file formats without analysis: one Recording, Session and Sorting model; vendor readers (Blackrock, Intan, Neuralynx, Open Ephys, SpikeGLX, TDT), NWB, Zarr and Phy, a feature each"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 publish.workspace = true
-repository = "https://github.com/neuro-kitchen/neuro-io"
+repository.workspace = true
 readme = "../README.md"
-keywords = ["electrophysiology", "neuroscience", "nwb", "zarr"]
+keywords = ["electrophysiology", "neuroscience", "nwb", "spike-sorting", "neuropixels"]
 categories = ["science", "encoding"]
 
+[features]
+# The model and primitives only: every format is opt-in
+default = []
+zarr = ["dep:zarrs", "dep:serde_json"]
+nwb = ["zarr", "dep:serde_json", "dep:serde_yaml_ng", "dep:uuid", "dep:xxhash-rust"]
+# NWB on HDF5 (`.nwb`), linking the system HDF5 library (e.g. `dnf install hdf5-devel`)
+nwb-hdf5 = ["nwb", "dep:hdf5-metno", "dep:hdf5-metno-sys", "dep:ndarray", "dep:flate2"]
+# The same, with HDF5 built from source (needs cmake and a C compiler; no system package)
+nwb-hdf5-static = ["nwb-hdf5", "hdf5-metno/static", "hdf5-metno/zlib"]
+phy = ["dep:tracing"]
+blackrock = []
+intan = []
+neuralynx = []
+openephys = ["dep:serde_json"]
+spikeglx = ["dep:flate2", "dep:serde_json"]
+tdt = ["dep:zip"]
+readers = ["blackrock", "intan", "neuralynx", "openephys", "spikeglx", "tdt"]
+full = ["readers", "zarr", "nwb", "phy"]
+
 [dependencies]
+memmap2.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+flate2 = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+serde_yaml_ng = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
+xxhash-rust = { workspace = true, optional = true }
+zarrs = { workspace = true, optional = true }
+zip = { workspace = true, optional = true }
+hdf5-metno = { workspace = true, optional = true }
+hdf5-metno-sys = { workspace = true, optional = true }
+ndarray = { workspace = true, optional = true }
+
+[package.metadata.docs.rs]
+features = ["full"]
