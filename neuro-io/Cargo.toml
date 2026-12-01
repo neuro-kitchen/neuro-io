@@ -47,5 +47,11 @@ hdf5-metno = { workspace = true, optional = true }
 hdf5-metno-sys = { workspace = true, optional = true }
 ndarray = { workspace = true, optional = true }
 
+# Native targets: Zarr folders on disk and the codecs pynwb / zarr-python stores use (zstd; blosc
+# with its lz4, zstd and zlib compressors; bz2). C libraries, so not in a wasm32 build, which
+# reads gzip-compressed stores held in memory
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+zarrs = { workspace = true, optional = true, features = ["filesystem", "zstd", "blosc", "bz2"] }
+
 [package.metadata.docs.rs]
 features = ["full"]

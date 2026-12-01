@@ -391,3 +391,61 @@ pub fn read_optional_array_in<T: NpyElement>(
 pub fn read_optional_array<T: NpyElement>(dir: &Path, node_path: &str) -> Option<NpyArray<T>> {
     has_array(dir, node_path).then(|| read_array::<T>(dir, node_path).ok()).flatten()
 }
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use super::*;
+    use zarrs::array::codec::api::BytesToBytesCodecTraits;
+    use zarrs::array::codec::bytes_to_bytes::blosc::{BloscCodec, BloscCodecConfiguration};
+    use zarrs::array::codec::bytes_to_bytes::bz2::{Bz2Codec, Bz2CodecConfiguration};
+    use zarrs::array::codec::bytes_to_bytes::gzip::GzipCodec;
+    use zarrs::array::codec::bytes_to_bytes::zstd::{ZstdCodec, ZstdCodecConfiguration};
+
+    /// The compressors pynwb / hdmf-zarr and zarr-python write, as they configure them.
+    fn codecs() -> Vec<(&'static str, Arc<dyn BytesToBytesCodecTraits>)> {
+        let blosc = |cname: &str| -> Arc<dyn BytesToBytesCodecTraits> {
+            let c: BloscCodecConfiguration = serde_json::from_value(
+                json!({ "cname": cname, "clevel": 5, "shuffle": "shuffle", "typesize": 2, "blocksize": 0 }),
+            )
+            .unwrap();
+            Arc::new(BloscCodec::new_with_configuration(&c).unwrap())
+        };
+        let zstd: ZstdCodecConfiguration = serde_json::from_value(json!({ "level": 3, "checksum": false })).unwrap();
+        let bz2: Bz2CodecConfiguration = serde_json::from_value(json!({ "level": 5 })).unwrap();
+        vec![
+            ("gzip", Arc::new(GzipCodec::new(1).unwrap())),
+            ("zstd", Arc::new(ZstdCodec::new_with_configuration(&zstd).unwrap())),
+            ("blosc-lz4", blosc("lz4")),
+            ("blosc-zstd", blosc("zstd")),
+            ("blosc-zlib", blosc("zlib")),
+            ("bz2", Arc::new(Bz2Codec::new_with_configuration(&bz2).unwrap())),
+        ]
+    }
+
+    #[test]
+    fn reads_every_codec() {
+        let dir = std::env::temp_dir().join(format!("neuro_io_zarr_codecs_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = open_rw_store(&dir).unwrap();
+        write_group(&store, &dir, "/", Map::new()).unwrap();
+        // [time, channel] int16, chunked so several chunks are decoded
+        let data: Vec<i16> = (0..400).map(|v| (v * 37 % 2000 - 1000) as i16).collect();
+        for (name, codec) in codecs() {
+            let path = format!("/{name}");
+            let mut b = ArrayBuilder::new(vec![100u64, 4], vec![30u64, 4], data_type::int16(), 0i16);
+            b.bytes_to_bytes_codecs(vec![codec]);
+            let a = b.build(store.clone(), &path).unwrap();
+            a.store_metadata().unwrap();
+            a.store_array_subset(&a.subset_all(), data.clone()).unwrap();
+            let meta = read_node_json(&dir, &path).unwrap();
+            let written =
+                meta["codecs"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap_or("")).collect::<Vec<_>>();
+            // bz2 is named as zarr-python names it, `numcodecs.bz2`
+            let family = name.split('-').next().unwrap();
+            assert!(written.iter().any(|w| w.trim_start_matches("numcodecs.") == family), "{name}: codecs {written:?}");
+            let back = read_array::<i16>(&dir, &path).unwrap();
+            assert_eq!((back.shape, back.data), (vec![100, 4], data.clone()), "{name}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

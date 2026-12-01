@@ -16,7 +16,7 @@ geometry), on three small dependencies. Each format is a module behind its featu
 
 | Feature | Module |
 | --- | --- |
-| `zarr` | Zarr v3 groups and arrays in the hdmf-zarr convention; sortings as `.sorting.zarr` |
+| `zarr` | Zarr v3 groups and arrays in the hdmf-zarr convention; sortings as `.sorting.zarr`. Codecs: gzip; on native targets also zstd, blosc (lz4 / zstd / zlib) and bz2 |
 | `nwb` | NWB 2.11: the writer (Zarr v3) and the NWB-zarr reader (series, `/units`, `/intervals`); implies `zarr` |
 | `nwb-hdf5` | NWB on HDF5 (`.nwb`) with the system HDF5; `nwb-hdf5-static` builds HDF5 from source |
 | `phy` | Phy and Kilosort 1–4 sorting folders |

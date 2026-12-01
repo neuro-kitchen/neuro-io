@@ -32,6 +32,8 @@ allow = [
     "MPL-2.0",
     "CDLA-Permissive-2.0",
     "0BSD",
+    # libbz2-rs-sys (the bz2 Zarr codec): the permissive BSD-style bzip2 licence
+    "bzip2-1.0.6",
 ]
 
 [bans]

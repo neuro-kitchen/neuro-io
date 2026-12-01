@@ -22,6 +22,8 @@ headed `## [x.y.z] - YYYY-MM-DD`.
 - `nwb`: the NWB 2.11 writer and the user metadata file (from neuro-convert), and the NWB-zarr
   reader for series, `/units` and `/intervals` (from dsp-kitchen), which now reports values in
   the series' unit (volts), not µV; `nwb-hdf5` / `nwb-hdf5-static` for HDF5.
+- `zarr` reads and writes the compressors pynwb / zarr-python stores use: gzip everywhere, and on
+  native targets zstd, blosc (lz4, zstd, zlib) and bz2 (C libraries; a wasm32 build has gzip).
 - `phy`: Phy / Kilosort 1–4 folders (from dsp-kitchen).
 - `to_sorting()` on `PhyFolder`, `SortingZarr` and `NwbUnitsTable`.
 - CI lints and tests with every feature and with none.
