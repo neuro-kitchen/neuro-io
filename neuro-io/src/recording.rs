@@ -110,6 +110,30 @@ pub trait Recording: Send + Sync {
     /// `out[i * n..(i + 1) * n]` holds `channels[i]`, where `n = samples.end - samples.start`.
     fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> Result<()>;
 
+    /// [`read`](Self::read) with each value mapped again, `value * rescale[i].0 + rescale[i].1`
+    /// for `channels[i]`: other units than the recording's (volts to microvolts, arbitrary units
+    /// to a unit the caller assigns) in the same pass where the format decodes its samples. The
+    /// default reads, then maps (two passes); readers that decode stored values compose the two
+    /// scalings and make one.
+    fn read_rescaled(
+        &self,
+        channels: &[usize],
+        samples: Range<u64>,
+        out: &mut [f32],
+        rescale: &[(f64, f64)],
+    ) -> Result<()> {
+        self.read(channels, samples.clone(), out)?;
+        let n = (samples.end - samples.start) as usize;
+        if n > 0 {
+            for (row, &(s, o)) in out.chunks_exact_mut(n).zip(rescale) {
+                if s != 1.0 || o != 0.0 {
+                    row.iter_mut().for_each(|v| *v = (*v as f64 * s + o) as f32);
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Reads samples exactly as stored (little-endian `stored_as`, unscaled), channel-major, into
     /// `out` (`channels.len() * n * stored_as.bytes()` bytes). Returns `Ok(false)` when the source
     /// cannot, in which case callers use [`read`](Self::read).
