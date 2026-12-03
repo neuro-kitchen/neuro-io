@@ -15,7 +15,9 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::codec::{composed, deinterleave_into, deinterleave_stored};
 use crate::mapped::MappedFile;
+use crate::sample::SampleType;
 use crate::{Error, Recording, RecordingInfo, Result, check_read};
 
 /// A channel of an NSx file.
@@ -336,15 +338,26 @@ impl NsxRecording {
         Self { info, file: nsx.file.clone(), offset: part.offset, stride: nsx.stride, columns }
     }
 
-    fn each(&self, channels: &[usize], samples: Range<u64>, mut f: impl FnMut(usize, usize, [u8; 2])) {
+    /// The interleaved frames of `samples` (`stride` bytes each) and each channel's byte within a frame.
+    fn frames(&self, channels: &[usize], samples: &Range<u64>) -> (&[u8], Vec<usize>) {
         let b = self.file.bytes();
-        let cols: Vec<usize> = channels.iter().map(|&c| self.columns[c] * 2).collect();
-        for (t, s) in (samples.start as usize..samples.end as usize).enumerate() {
-            let base = self.offset + s * self.stride;
-            for (i, &c) in cols.iter().enumerate() {
-                f(i, t, [b[base + c], b[base + c + 1]]);
-            }
-        }
+        let frames =
+            &b[self.offset + samples.start as usize * self.stride..self.offset + samples.end as usize * self.stride];
+        (frames, channels.iter().map(|&c| self.columns[c] * 2).collect())
+    }
+
+    fn decode(
+        &self,
+        channels: &[usize],
+        samples: Range<u64>,
+        out: &mut [f32],
+        rescale: Option<&[(f64, f64)]>,
+    ) -> Result<()> {
+        check_read(&self.info, channels, &samples, out.len())?;
+        let scale = composed(&self.info, channels, rescale);
+        let (frames, cols) = self.frames(channels, &samples);
+        deinterleave_into(SampleType::I16, frames, self.stride, &cols, &scale, out);
+        Ok(())
     }
 }
 
@@ -354,13 +367,17 @@ impl Recording for NsxRecording {
     }
 
     fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> Result<()> {
-        let n = check_read(&self.info, channels, &samples, out.len())?;
-        let scale: Vec<(f64, f64)> =
-            channels.iter().map(|&c| (self.info.channels[c].gain, self.info.channels[c].offset)).collect();
-        self.each(channels, samples, |i, t, v| {
-            out[i * n + t] = (i16::from_le_bytes(v) as f64 * scale[i].0 + scale[i].1) as f32
-        });
-        Ok(())
+        self.decode(channels, samples, out, None)
+    }
+
+    fn read_rescaled(
+        &self,
+        channels: &[usize],
+        samples: Range<u64>,
+        out: &mut [f32],
+        rescale: &[(f64, f64)],
+    ) -> Result<()> {
+        self.decode(channels, samples, out, Some(rescale))
     }
 
     fn read_stored(&self, channels: &[usize], samples: Range<u64>, out: &mut [u8]) -> Result<bool> {
@@ -368,10 +385,8 @@ impl Recording for NsxRecording {
         if out.len() != channels.len() * n * 2 {
             return Err(Error::BufferSize { expected: channels.len() * n * 2, actual: out.len() });
         }
-        self.each(channels, samples, |i, t, v| {
-            let at = (i * n + t) * 2;
-            out[at..at + 2].copy_from_slice(&v);
-        });
+        let (frames, cols) = self.frames(channels, &samples);
+        deinterleave_stored(frames, self.stride, &cols, 2, out);
         Ok(true)
     }
 }

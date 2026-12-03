@@ -6,7 +6,9 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::mtscomp::MtscompRecording;
+use crate::codec::{composed, deinterleave_into, deinterleave_stored};
 use crate::mapped::MappedFile;
+use crate::sample::SampleType;
 use crate::{Recording, RecordingInfo, Result, check_read};
 
 /// A subset of the columns of a `.bin` file (int16, time-major), memory-mapped.
@@ -26,18 +28,25 @@ impl BinRecording {
         Self { info, file, columns, selected }
     }
 
-    /// Calls `f(i, t, sample)` for every requested channel `i` and sample offset `t`, row by row
-    /// so the file is read sequentially.
-    fn each(&self, channels: &[usize], samples: Range<u64>, mut f: impl FnMut(usize, usize, [u8; 2])) {
-        let bytes = self.file.bytes();
+    /// The interleaved frames of `samples` and each channel's byte within a frame.
+    fn frames(&self, channels: &[usize], samples: &Range<u64>) -> (&[u8], usize, Vec<usize>) {
         let row = self.columns * 2;
-        let cols: Vec<usize> = channels.iter().map(|&c| self.selected[c] * 2).collect();
-        for (t, s) in (samples.start as usize..samples.end as usize).enumerate() {
-            let base = s * row;
-            for (i, &c) in cols.iter().enumerate() {
-                f(i, t, [bytes[base + c], bytes[base + c + 1]]);
-            }
-        }
+        let bytes = &self.file.bytes()[samples.start as usize * row..samples.end as usize * row];
+        (bytes, row, channels.iter().map(|&c| self.selected[c] * 2).collect())
+    }
+
+    fn decode(
+        &self,
+        channels: &[usize],
+        samples: Range<u64>,
+        out: &mut [f32],
+        rescale: Option<&[(f64, f64)]>,
+    ) -> Result<()> {
+        check_read(&self.info, channels, &samples, out.len())?;
+        let scale = composed(&self.info, channels, rescale);
+        let (frames, row, cols) = self.frames(channels, &samples);
+        deinterleave_into(SampleType::I16, frames, row, &cols, &scale, out);
+        Ok(())
     }
 }
 
@@ -47,14 +56,17 @@ impl Recording for BinRecording {
     }
 
     fn read(&self, channels: &[usize], samples: Range<u64>, out: &mut [f32]) -> Result<()> {
-        let n = check_read(&self.info, channels, &samples, out.len())?;
-        let scale: Vec<(f64, f64)> =
-            channels.iter().map(|&c| (self.info.channels[c].gain, self.info.channels[c].offset)).collect();
-        self.each(channels, samples, |i, t, b| {
-            let (g, o) = scale[i];
-            out[i * n + t] = (i16::from_le_bytes(b) as f64 * g + o) as f32;
-        });
-        Ok(())
+        self.decode(channels, samples, out, None)
+    }
+
+    fn read_rescaled(
+        &self,
+        channels: &[usize],
+        samples: Range<u64>,
+        out: &mut [f32],
+        rescale: &[(f64, f64)],
+    ) -> Result<()> {
+        self.decode(channels, samples, out, Some(rescale))
     }
 
     fn read_stored(&self, channels: &[usize], samples: Range<u64>, out: &mut [u8]) -> Result<bool> {
@@ -62,10 +74,8 @@ impl Recording for BinRecording {
         if out.len() != channels.len() * n * 2 {
             return Err(crate::Error::BufferSize { expected: channels.len() * n * 2, actual: out.len() });
         }
-        self.each(channels, samples, |i, t, b| {
-            let at = (i * n + t) * 2;
-            out[at..at + 2].copy_from_slice(&b);
-        });
+        let (frames, row, cols) = self.frames(channels, &samples);
+        deinterleave_stored(frames, row, &cols, 2, out);
         Ok(true)
     }
 }

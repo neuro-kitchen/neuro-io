@@ -7,6 +7,22 @@ headed `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-02
+
+### Added
+
+- `Recording::read_rescaled`: `read` with a per-channel `(scale, offset)` on top, for units other
+  than the recording's (volts to microvolts, arbitrary units to a unit assigned at run time).
+  The default reads, then maps; SpikeGLX, Open Ephys (binary) and Blackrock NSx compose the two
+  scalings and decode once.
+- `codec::deinterleave_into` and `codec::deinterleave_stored`: time-major frames to channel-major
+  rows, 16 channels per pass over a 256 KiB block; every sample type, decoded or stored bytes.
+
+### Changed
+
+- SpikeGLX `.bin`, Open Ephys binary and Blackrock NSx reads decode through
+  `deinterleave_into` and read stored bytes through `deinterleave_stored`.
+
 ## [0.0.2] - 2026-12-01
 
 ### Added
