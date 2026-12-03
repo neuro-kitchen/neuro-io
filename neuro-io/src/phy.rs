@@ -10,10 +10,10 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-use crate::npy::{NpyArray, NpyElement, read_npy, write_npy};
+use crate::npy::{NpyArray, NpyElement, read_npy, read_npy_bytes, write_npy};
 use crate::{DenseTemplates, Error, Result, SampleType, Sorting};
 
 /// The crate's version (`neuro-io`, from its `Cargo.toml`).
@@ -27,6 +27,69 @@ const DEFAULT_DAT_DTYPE: &str = "int16";
 
 fn io_err(path: &Path) -> impl Fn(std::io::Error) -> Error + '_ {
     move |e| Error::io(path, e)
+}
+
+/// A text file (unreadable: `None`; bytes that are not UTF-8 are replaced, not refused).
+fn read_text(path: &Path) -> Option<String> {
+    std::fs::read(path).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// Where a phy folder's files are read from: the folder on disk, or its files in memory (a browser
+/// page's picked folder: path inside the folder, bytes).
+#[derive(Clone, Copy)]
+enum Src<'a> {
+    Dir(&'a Path),
+    Files(&'a str, &'a [(String, Vec<u8>)]),
+}
+
+impl Src<'_> {
+    fn bytes(&self, name: &str) -> Option<&[u8]> {
+        match self {
+            Self::Dir(_) => None,
+            Self::Files(_, files) => files.iter().find(|(p, _)| p == name).map(|(_, b)| b.as_slice()),
+        }
+    }
+
+    fn has(&self, name: &str) -> bool {
+        match self {
+            Self::Dir(dir) => dir.join(name).is_file(),
+            Self::Files(..) => self.bytes(name).is_some(),
+        }
+    }
+
+    /// The text of `name` (absent or unreadable: `None`).
+    fn text(&self, name: &str) -> Option<String> {
+        match self {
+            Self::Dir(dir) => read_text(&dir.join(name)),
+            Self::Files(..) => self.bytes(name).map(|b| String::from_utf8_lossy(b).into_owned()),
+        }
+    }
+
+    fn npy<T: NpyElement>(&self, name: &str) -> Result<NpyArray<T>> {
+        match self {
+            Self::Dir(dir) => read_npy::<T>(&dir.join(name)),
+            Self::Files(root, _) => match self.bytes(name) {
+                Some(b) => read_npy_bytes::<T>(b, &Path::new(root).join(name)),
+                None => Err(Error::format("phy", format!("{root} has no {name}"))),
+            },
+        }
+    }
+
+    /// An array the folder must have.
+    fn need<T: NpyElement>(&self, name: &str) -> Result<NpyArray<T>> {
+        if self.has(name) {
+            self.npy(name)
+        } else {
+            Err(Error::format("phy", format!("{} has no {name}: not a phy / Kilosort folder", self.label())))
+        }
+    }
+
+    fn label(&self) -> String {
+        match self {
+            Self::Dir(dir) => dir.display().to_string(),
+            Self::Files(root, _) => (*root).to_string(),
+        }
+    }
 }
 
 /// `params.py` of a phy folder.
@@ -44,9 +107,13 @@ pub struct PhyParams {
 impl PhyParams {
     /// Reads `params.py` (missing file or keys: defaults).
     pub fn read(path: &Path) -> Self {
+        read_text(path).map(|t| Self::parse(&t)).unwrap_or_default()
+    }
+
+    /// Parses the text of a `params.py` (missing keys: defaults).
+    pub fn parse(text: &str) -> Self {
         let mut p = Self::default();
-        let Ok(f) = File::open(path) else { return p };
-        for line in BufReader::new(f).lines().map_while(std::result::Result::ok) {
+        for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let v = v.split('#').next().unwrap_or(v).trim();
             // `'a.bin'`, `r"C:\a.bin"` or `['a.bin']`
@@ -122,14 +189,19 @@ pub struct ClusterTables {
 impl ClusterTables {
     /// Reads every table present in `dir`.
     pub fn read(dir: &Path) -> Self {
+        Self::read_from(Src::Dir(dir))
+    }
+
+    fn read_from(src: Src) -> Self {
         let number =
             |m: BTreeMap<ClusterId, String>| m.into_iter().filter_map(|(k, v)| Some((k, v.parse().ok()?))).collect();
-        let (info, info_columns) = read_table(&dir.join("cluster_info.tsv"));
+        let two = |name: &str| src.text(name).map(|t| read_two_columns(&t)).unwrap_or_default();
+        let (info, info_columns) = src.text("cluster_info.tsv").map(|t| read_table(&t)).unwrap_or_default();
         Self {
-            group: read_two_columns(&dir.join("cluster_group.tsv")),
-            ks_label: read_two_columns(&dir.join("cluster_KSLabel.tsv")),
-            amplitude: number(read_two_columns(&dir.join("cluster_Amplitude.tsv"))),
-            contam_pct: number(read_two_columns(&dir.join("cluster_ContamPct.tsv"))),
+            group: two("cluster_group.tsv"),
+            ks_label: two("cluster_KSLabel.tsv"),
+            amplitude: number(two("cluster_Amplitude.tsv")),
+            contam_pct: number(two("cluster_ContamPct.tsv")),
             info,
             info_columns,
         }
@@ -158,11 +230,8 @@ impl ClusterTables {
 }
 
 /// `cluster_id \t value` rows (header skipped).
-fn read_two_columns(path: &Path) -> BTreeMap<ClusterId, String> {
-    let Ok(f) = File::open(path) else { return BTreeMap::new() };
-    BufReader::new(f)
-        .lines()
-        .map_while(std::result::Result::ok)
+fn read_two_columns(text: &str) -> BTreeMap<ClusterId, String> {
+    text.lines()
         .filter_map(|line| {
             let (id, value) = line.split_once('\t')?;
             Some((id.trim().parse().ok()?, value.trim().to_string()))
@@ -181,9 +250,8 @@ fn write_two_columns(path: &Path, column: &str, rows: &BTreeMap<ClusterId, Strin
 }
 
 /// A tab-separated table keyed by its `cluster_id` (or `id`) column, and its column names.
-fn read_table(path: &Path) -> (BTreeMap<ClusterId, BTreeMap<String, String>>, Vec<String>) {
-    let Ok(f) = File::open(path) else { return Default::default() };
-    let mut lines = BufReader::new(f).lines().map_while(std::result::Result::ok);
+fn read_table(text: &str) -> (BTreeMap<ClusterId, BTreeMap<String, String>>, Vec<String>) {
+    let mut lines = text.lines();
     let Some(header) = lines.next() else { return Default::default() };
     let columns: Vec<String> = header.split('\t').map(|s| s.trim().to_string()).collect();
     let Some(id_col) = columns.iter().position(|h| h == "cluster_id" || h == "id") else { return Default::default() };
@@ -228,12 +296,11 @@ fn write_table(path: &Path, columns: &[String], rows: &BTreeMap<ClusterId, BTree
 
 /// An optional array of the folder, read as `T` (absent or unreadable: `None`, with a warning for
 /// unreadable ones).
-fn optional<T: NpyElement>(dir: &Path, name: &str) -> Option<NpyArray<T>> {
-    let path = dir.join(name);
-    if !path.exists() {
+fn optional<T: NpyElement>(src: Src, name: &str) -> Option<NpyArray<T>> {
+    if !src.has(name) {
         return None;
     }
-    read_npy::<T>(&path).map_err(|e| tracing::warn!("ignoring {name}: {e}")).ok()
+    src.npy::<T>(name).map_err(|e| tracing::warn!("ignoring {name}: {e}")).ok()
 }
 
 /// Rows of an `[n, ≥2]` array as `[x, y]` (first two columns).
@@ -277,25 +344,41 @@ pub struct PhyFolder {
 impl PhyFolder {
     /// Whether `dir` looks like a phy / Kilosort folder.
     pub fn is_phy_folder(dir: &Path) -> bool {
-        dir.join("spike_times.npy").is_file()
+        Src::Dir(dir).has("spike_times.npy")
+    }
+
+    /// Whether a folder's files (path inside the folder, bytes) look like a phy / Kilosort folder.
+    pub fn is_phy_files(files: &[(String, Vec<u8>)]) -> bool {
+        Src::Files("", files).has("spike_times.npy")
+    }
+
+    /// Whether [`Self::read_files`] reads the file at `path` inside a phy folder: the folder's own
+    /// arrays, tables and `params.py`, not the recording or what sits in subfolders.
+    pub fn reads_file(path: &str) -> bool {
+        !path.contains('/') && (path.ends_with(".npy") || path.ends_with(".tsv") || path == "params.py")
     }
 
     /// Reads a phy / Kilosort 1–4 folder (`spike_times.npy` and `spike_clusters.npy` required).
     pub fn read(dir: &Path) -> Result<Self> {
-        let need = |name: &str| {
-            let p = dir.join(name);
-            if p.exists() {
-                Ok(p)
-            } else {
-                Err(Error::format("phy", format!("{} has no {name}: not a phy / Kilosort folder", dir.display())))
-            }
-        };
-        let spike_times = read_npy::<u64>(&need("spike_times.npy")?)?.data;
-        let clusters = read_npy::<i64>(&need("spike_clusters.npy")?)?.data;
+        let mut folder = Self::read_from(Src::Dir(dir))?;
+        folder.folder = Some(dir.to_path_buf());
+        Ok(folder)
+    }
+
+    /// [`Self::read`] of a folder's files in memory (path inside the folder `name`, bytes): what a
+    /// browser page picked. The folder has no place on disk, so the recording `params.py` names is
+    /// not found.
+    pub fn read_files(name: &str, files: &[(String, Vec<u8>)]) -> Result<Self> {
+        Self::read_from(Src::Files(name, files))
+    }
+
+    fn read_from(src: Src) -> Result<Self> {
+        let spike_times = src.need::<u64>("spike_times.npy")?.data;
+        let clusters = src.need::<i64>("spike_clusters.npy")?.data;
         if let Some(bad) = clusters.iter().find(|&&c| c < 0) {
             return Err(Error::format(
                 "phy",
-                format!("{}: negative cluster id {bad} in spike_clusters.npy", dir.display()),
+                format!("{}: negative cluster id {bad} in spike_clusters.npy", src.label()),
             ));
         }
         let n = spike_times.len().min(clusters.len());
@@ -307,9 +390,9 @@ impl PhyFolder {
                 v
             })
         };
-        let spike_templates = per_spike(optional::<ClusterId>(dir, "spike_templates.npy").map(|a| a.data))
+        let spike_templates = per_spike(optional::<ClusterId>(src, "spike_templates.npy").map(|a| a.data))
             .unwrap_or_else(|| spike_clusters.clone());
-        let amplitudes = optional::<f32>(dir, "amplitudes.npy")
+        let amplitudes = optional::<f32>(src, "amplitudes.npy")
             .map(|a| a.data)
             .filter(|a| a.len() >= n)
             .map(|mut a| {
@@ -317,7 +400,7 @@ impl PhyFolder {
                 a
             })
             .unwrap_or_default();
-        let spike_positions = optional::<f32>(dir, "spike_positions.npy")
+        let spike_positions = optional::<f32>(src, "spike_positions.npy")
             .as_ref()
             .and_then(xy_rows)
             .filter(|p| p.len() >= n)
@@ -327,17 +410,17 @@ impl PhyFolder {
             })
             .unwrap_or_default();
 
-        let params = PhyParams::read(&dir.join("params.py"));
+        let params = src.text("params.py").map(|t| PhyParams::parse(&t)).unwrap_or_default();
         let channel_positions =
-            optional::<f32>(dir, "channel_positions.npy").as_ref().and_then(xy_rows).unwrap_or_default();
-        let channel_map = optional::<usize>(dir, "channel_map.npy").map(|a| a.data).unwrap_or_default();
-        let channel_shanks = optional::<usize>(dir, "channel_shanks.npy").map(|a| a.data).unwrap_or_default();
+            optional::<f32>(src, "channel_positions.npy").as_ref().and_then(xy_rows).unwrap_or_default();
+        let channel_map = optional::<usize>(src, "channel_map.npy").map(|a| a.data).unwrap_or_default();
+        let channel_shanks = optional::<usize>(src, "channel_shanks.npy").map(|a| a.data).unwrap_or_default();
         let channels = channel_positions.len().max(channel_map.len());
 
-        let templates = optional::<f32>(dir, "templates.npy").filter(|a| a.shape.len() == 3).map(|a| {
+        let templates = optional::<f32>(src, "templates.npy").filter(|a| a.shape.len() == 3).map(|a| {
             let (count, samples, stored) = (a.shape[0], a.shape[1], a.shape[2]);
             // Sparse templates (Kilosort 1–3): `templates_ind.npy` names each stored column's channel
-            let ind = optional::<usize>(dir, "templates_ind.npy").filter(|i| i.shape == [count, stored]);
+            let ind = optional::<usize>(src, "templates_ind.npy").filter(|i| i.shape == [count, stored]);
             match ind {
                 Some(ind) if stored < channels => {
                     DenseTemplates::from_sparse(&a.data, count, samples, stored, &ind.data, channels)
@@ -346,12 +429,12 @@ impl PhyFolder {
             }
         });
         let same_shape = |name: &str| {
-            optional::<f32>(dir, name)
+            optional::<f32>(src, name)
                 .filter(|a| templates.as_ref().is_some_and(|t| a.data.len() == t.data.len()))
                 .map(|a| a.data)
         };
         let (templates_std, templates_se) = (same_shape("templates_std.npy"), same_shape("templates_se.npy"));
-        let similar_templates = optional::<f32>(dir, "similar_templates.npy")
+        let similar_templates = optional::<f32>(src, "similar_templates.npy")
             .filter(|a| templates.as_ref().is_some_and(|t| a.shape == [t.count, t.count]))
             .map(|a| a.data);
         let three = |a: NpyArray<f32>| (a.shape.len() == 3).then(|| (a.data, [a.shape[0], a.shape[1], a.shape[2]]));
@@ -359,7 +442,7 @@ impl PhyFolder {
         let two_ind = |a: NpyArray<usize>| (a.shape.len() == 2).then(|| (a.data, [a.shape[0], a.shape[1]]));
 
         let mut folder = Self {
-            folder: Some(dir.to_path_buf()),
+            folder: None,
             params,
             spike_times,
             spike_clusters,
@@ -373,11 +456,11 @@ impl PhyFolder {
             templates_std,
             templates_se,
             similar_templates,
-            pc_features: optional::<f32>(dir, "pc_features.npy").and_then(three),
-            pc_feature_ind: optional::<usize>(dir, "pc_feature_ind.npy").and_then(two_ind),
-            template_features: optional::<f32>(dir, "template_features.npy").and_then(two),
-            template_feature_ind: optional::<usize>(dir, "template_feature_ind.npy").and_then(two_ind),
-            tables: ClusterTables::read(dir),
+            pc_features: optional::<f32>(src, "pc_features.npy").and_then(three),
+            pc_feature_ind: optional::<usize>(src, "pc_feature_ind.npy").and_then(two_ind),
+            template_features: optional::<f32>(src, "template_features.npy").and_then(two),
+            template_feature_ind: optional::<usize>(src, "template_feature_ind.npy").and_then(two_ind),
+            tables: ClusterTables::read_from(src),
         };
         folder.fill_channel_defaults();
         Ok(folder)
@@ -640,6 +723,32 @@ mod tests {
         assert_eq!(a, b);
         std::fs::remove_dir_all(&src).unwrap();
         std::fs::remove_dir_all(&dst).unwrap();
+    }
+
+    #[test]
+    fn reads_the_same_from_bytes() {
+        let dir = scratch("bytes");
+        write_kilosort4_like(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub/other.npy"), b"not read").unwrap();
+        let mut files = Vec::new();
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.is_file() {
+                files.push((path.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read(&path).unwrap()));
+            }
+        }
+        files.push(("sub/other.npy".into(), b"not read".to_vec()));
+        files.retain(|(p, _)| PhyFolder::reads_file(p));
+        assert!(files.iter().all(|(p, _)| !p.contains('/')));
+        assert!(PhyFolder::is_phy_files(&files));
+        let mut from_bytes = PhyFolder::read_files("kilosort4", &files).unwrap();
+        let from_disk = PhyFolder::read(&dir).unwrap();
+        assert_eq!(from_bytes.folder, None);
+        from_bytes.folder = from_disk.folder.clone();
+        assert_eq!(from_bytes, from_disk);
+        assert!(!PhyFolder::is_phy_files(&[]));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
