@@ -7,6 +7,13 @@ headed `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-03
+
+### Added
+
+- `PhyFolder::read_files`, `is_phy_files` and `reads_file`: a Phy / Kilosort folder read from its
+  files in memory, as a browser page picks them; `PhyParams::parse` for the text of a `params.py`.
+
 ## [0.0.3] - 2026-12-02
 
 ### Added
