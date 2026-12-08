@@ -2,7 +2,7 @@
 //! The TDT reader against TDT's own Python reader (`tdt` 0.7.6, `read_block`) on a real
 //! Synapse block. Skipped when the block is not on disk (it is not committed: 19 GB).
 //!
-//! The block is looked up as `<data>/raw/tdt-examples/15-25-33_meps`, where `<data>` is `$NC_DATA_DIR` or the
+//! The block is looked up as `<data>/raw/tdt-examples/myomatrix`, where `<data>` is `$NC_DATA_DIR` or the
 //! workspace's git-ignored `data/` folder.
 
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use neuro_io::OpenOptions;
 use neuro_io::tdt::Tdt;
 
-const BLOCK: &str = "raw/tdt-examples/15-25-33_meps";
+const BLOCK: &str = "raw/tdt-examples/myomatrix";
 
 fn data_dir() -> PathBuf {
     std::env::var_os("NC_DATA_DIR").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../data"), PathBuf::from)
@@ -21,7 +21,7 @@ fn close(a: f64, b: f64, tol: f64) -> bool {
 }
 
 #[test]
-#[ignore = "needs data/raw/tdt-examples/15-25-33_meps ($NC_DATA_DIR)"]
+#[ignore = "needs data/raw/tdt-examples/myomatrix ($NC_DATA_DIR)"]
 fn matches_tdt_python_reader() {
     let path = data_dir().join(BLOCK);
     if !path.exists() {
