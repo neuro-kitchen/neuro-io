@@ -7,7 +7,9 @@
 //! ```
 //!
 //! Read: int16, time-major, no header (what every such file seen so far is); other layouts are
-//! refused with what they are. The values are kept as stored (int16), scaled by the gain to µV.
+//! refused with what they are. The values are kept as stored (int16); the gain says volts (from
+//! `gain_uv`), as the other readers do, so NWB writes an ElectricalSeries in volts. The sidecar
+//! has no geometry: one electrode group, an electrode per channel, without positions.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -21,7 +23,7 @@ use crate::provenance::Provenance;
 use crate::reader::{Detection, Reader};
 use crate::recording::{Calibration, ChannelInfo, SignalKind};
 use crate::sample::SampleType;
-use crate::{Dataset, Error, MemoryOrder, OpenOptions, RecordingInfo, Result};
+use crate::{ChannelRef, Dataset, Electrode, ElectrodeGroup, Error, MemoryOrder, OpenOptions, RecordingInfo, Result};
 
 /// The sidecar.
 #[derive(Debug, Clone, Deserialize)]
@@ -140,12 +142,16 @@ impl Reader for Raw {
             name: "raw".into(),
             description: format!("{name}: raw int16 recording"),
             channels: (0..meta.channels)
-                .map(|c| ChannelInfo { name: format!("ch{c}"), gain: meta.gain_uv, offset: meta.offset_uv })
+                .map(|c| ChannelInfo {
+                    name: format!("ch{c}"),
+                    gain: meta.gain_uv * 1e-6,
+                    offset: meta.offset_uv * 1e-6,
+                })
                 .collect(),
             samples,
             sample_rate: meta.sample_rate_hz,
             start_time: 0.0,
-            unit: "uV".into(),
+            unit: "V".into(),
             calibration: Calibration::Known,
             kind: SignalKind::Electrical,
             stored_as: SampleType::I16,
@@ -154,6 +160,21 @@ impl Reader for Raw {
             metadata: BTreeMap::new(),
         };
         let mut s = Dataset::default();
+        let group = "raw";
+        s.electrode_groups.push(ElectrodeGroup {
+            name: group.into(),
+            description: format!("{} channels of {name} (no geometry in its sidecar)", meta.channels),
+            location: "unknown".into(),
+            device: None,
+        });
+        s.electrodes = (0..meta.channels)
+            .map(|c| Electrode {
+                name: format!("ch{c}"),
+                group: group.into(),
+                channels: vec![ChannelRef { recording: "raw".into(), channel: c }],
+                ..Default::default()
+            })
+            .collect();
         s.recordings.push(Arc::new(BinRecording::new(info, file, meta.channels, (0..meta.channels).collect())));
         s.provenance = Provenance::new("raw");
         s.provenance.add_file(bin);
@@ -187,8 +208,10 @@ mod tests {
         assert_eq!((rec.info().samples, rec.info().channels.len()), (4, 3));
         let mut out = vec![0.0f32; 4];
         rec.read(&[1], 0..4, &mut out).unwrap();
-        // Channel 1: stored -40, -10, 20, 50 → × 0.5 µV
-        assert_eq!(out, [-20.0, -5.0, 10.0, 25.0]);
+        // Channel 1: stored -40, -10, 20, 50 → × 0.5 µV, in volts
+        assert_eq!(out, [-20e-6, -5e-6, 10e-6, 25e-6]);
+        assert_eq!(rec.info().unit, "V");
+        assert_eq!((s.electrodes.len(), s.electrode_groups.len()), (3, 1));
         // A SpikeGLX-style text .meta is not ours
         std::fs::write(dir.join("rec.meta"), "nSavedChans=3\nimSampRate=1000\n").unwrap();
         assert!(Raw.detect(&dir.join("rec.bin")).is_none());
