@@ -5,14 +5,16 @@ All notable changes to neuro-io are written here. The format follows
 [Semantic Versioning](https://semver.org/). The release notes of a tag are its section here,
 headed `## [x.y.z] - YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.0.5] - 2026-12-10
 
 ### Added
 
 - **`raw` reader** (feature `raw`, in `readers`): a raw int16 time-major `.bin` with a JSON sidecar
   (`.meta` or `.json`: channels, sample_rate_hz, format, order, gain_uv, offset_uv, header_bytes,
-  samples), as dsp-kitchen and Kilosort's test data write them; values kept as stored, scaled to
-  µV. SpikeGLX's text `.meta` is never claimed. Other layouts are refused with what they are.
+  samples), as dsp-kitchen and Kilosort's test data write them; values kept as stored, their
+  gains in volts, one electrode group and an electrode per channel (so NWB writes an
+  ElectricalSeries). SpikeGLX's text `.meta` is never claimed. Other layouts are refused with
+  what they are.
 - **`examples/raw_to_nwb`**: a raw `.bin` to an NWB Zarr store with neuro-io's writer (45 s,
   385 channels: 4.4 s; values read back equal to the `.bin`).
 
@@ -20,6 +22,10 @@ headed `## [x.y.z] - YYYY-MM-DD`.
 
 - `BinRecording` (flat int16 time-major, memory-mapped) moves from `spikeglx` to `flat`, shared by
   both readers; `spikeglx::bin::BinRecording` stays as a re-export.
+
+### Fixed
+
+- Dependencies: serde_json 1.0.157 (RUSTSEC-2026-0649, -0650), serde 1.0.230 (1.0.229 yanked).
 
 ## [0.0.4] - 2026-12-03
 
