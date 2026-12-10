@@ -42,6 +42,15 @@ impl ZarrBackend {
         Ok(Self { store: Arc::new(store), gzip })
     }
 
+    /// An existing store at `path`, to add nodes to (what is there stays unless written over).
+    pub fn open(path: &Path, gzip: Option<u32>) -> Result<Self> {
+        if !path.is_dir() {
+            return Err(Error::Unsupported(format!("{}: no Zarr store there", path.display())));
+        }
+        let store = FilesystemStore::new(path).map_err(|e| err("store", e))?;
+        Ok(Self { store: Arc::new(store), gzip })
+    }
+
     fn array(
         &self,
         path: &str,

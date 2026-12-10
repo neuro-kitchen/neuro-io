@@ -5,6 +5,17 @@ All notable changes to neuro-io are written here. The format follows
 [Semantic Versioning](https://semver.org/). The release notes of a tag are its section here,
 headed `## [x.y.z] - YYYY-MM-DD`.
 
+## [0.0.6] - 2026-12-10
+
+### Added
+
+- **`nwb::write_intervals`**: adds a `TimeIntervals` table (`epochs`, `trials`, or the app's
+  own) to an NWB Zarr store already written, or replaces one of that name; nothing else in the
+  store is written. Start and stop in seconds, NWB's ragged `tags`, and text columns of the
+  app's own (names NWB or the table already use are refused). pynwb + hdmf-zarr read it back.
+- **`nwb::read_interval_table`**: one `/intervals` table whole, with its tags and text columns.
+- `ZarrBackend::open`: an existing store, to add nodes to.
+
 ## [0.0.5] - 2026-12-10
 
 ### Added

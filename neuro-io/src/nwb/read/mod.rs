@@ -6,5 +6,5 @@ pub mod intervals;
 pub mod units;
 
 pub use acquisition::{NwbZarrRecording, SeriesEntry, is_nwb_zarr, list_series, list_series_in};
-pub use intervals::{NwbInterval, read_intervals};
+pub use intervals::{IntervalTable, NwbInterval, read_interval_table, read_intervals};
 pub use units::{NwbUnitsTable, infer_nwb_sample_rate};
