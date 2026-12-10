@@ -119,7 +119,7 @@ fn writes_small_nwb_zarr() {
         overwrite: true,
         threads: 2,
         chunks: nwb::ChunkPolicy::Seconds(0.3),
-        gzip: Some(1),
+        compression: nwb::Compression::Gzip(1),
         ..Default::default()
     };
     assert_eq!(plan.snippets.len(), 1);
@@ -245,7 +245,7 @@ fn float64_sources_stay_float64() {
             overwrite: true,
             threads: 2,
             chunks: nwb::ChunkPolicy::Seconds(0.3),
-            gzip: None,
+            compression: nwb::Compression::None,
             ..Default::default()
         },
         &|_| {},
@@ -320,7 +320,7 @@ fn reader_electrodes_make_electrical_series_with_positions() {
         &s,
         &plan,
         &dest,
-        &NwbOptions { overwrite: true, threads: 1, gzip: None, ..Default::default() },
+        &NwbOptions { overwrite: true, threads: 1, compression: nwb::Compression::None, ..Default::default() },
         &|_| {},
     )
     .unwrap();
@@ -366,7 +366,13 @@ fn chunk_policy_parses_and_sizes_auto_chunks_by_bytes() {
         &s,
         &plan,
         &dest,
-        &NwbOptions { overwrite: true, threads: 2, chunks: ChunkPolicy::Auto, gzip: None, ..Default::default() },
+        &NwbOptions {
+            overwrite: true,
+            threads: 2,
+            chunks: ChunkPolicy::Auto,
+            compression: nwb::Compression::None,
+            ..Default::default()
+        },
         &|_| {},
     )
     .unwrap();
@@ -399,7 +405,7 @@ fn integrity_detects_swapped_and_damaged_chunks() {
             overwrite: true,
             threads: 2,
             chunks: nwb::ChunkPolicy::Seconds(0.3),
-            gzip: None,
+            compression: nwb::Compression::None,
             ..Default::default()
         },
         &|_| {},
@@ -464,12 +470,13 @@ fn writes_small_nwb_hdf5() {
     let plan = nwb::plan(&mut s, &meta, || "test-id".into());
     assert!(!plan.has_errors(), "{:?}", plan.issues);
     let dest = out_dir().join("small.nwb");
-    for gzip in [Some(1), None] {
+    // zstd is written to HDF5 as gzip level 1
+    for compression in [nwb::Compression::Gzip(1), nwb::Compression::None, nwb::Compression::Zstd(3)] {
         let options = NwbOptions {
             overwrite: true,
             threads: 3,
             chunks: nwb::ChunkPolicy::Seconds(0.25),
-            gzip,
+            compression,
             ..Default::default()
         };
         let summary = nwb::write(&s, &plan, &dest, &options, &|_| {}).unwrap();

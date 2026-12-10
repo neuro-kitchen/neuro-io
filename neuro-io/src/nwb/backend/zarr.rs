@@ -1,7 +1,7 @@
 //! Zarr v3 backend in the layout hdmf-zarr writes (read by pynwb / hdmf-zarr and DANDI).
 //!
 //! Every array carries `_DTYPE` (and `_ARRAY_DIMENSIONS` unless scalar) attributes; strings use
-//! the `vlen-utf8` codec; data is optionally gzip-compressed (pure Rust, readable everywhere).
+//! the `vlen-utf8` codec; data is compressed with zstd (default) or gzip, or not at all.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -9,12 +9,14 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use zarrs::array::builder::ArrayBuilderFillValue;
 use zarrs::array::codec::bytes_to_bytes::gzip::GzipCodec;
+#[cfg(not(target_arch = "wasm32"))]
+use zarrs::array::codec::bytes_to_bytes::zstd::ZstdCodec;
 use zarrs::array::{Array, ArrayBuilder, DataType, data_type};
 use zarrs::filesystem::FilesystemStore;
 use zarrs::group::GroupBuilder;
 use zarrs::storage::{ReadableWritableListableStorage, ReadableWritableListableStorageTraits};
 
-use super::{Attrs, Backend, RowSink};
+use super::{Attrs, Backend, Compression, RowSink};
 use crate::{Error, Result, SampleType};
 
 fn err(context: &str, e: impl std::fmt::Display) -> Error {
@@ -24,13 +26,13 @@ fn err(context: &str, e: impl std::fmt::Display) -> Error {
 /// Writes a Zarr v3 store in hdmf-zarr's layout.
 pub struct ZarrBackend {
     store: ReadableWritableListableStorage,
-    /// gzip level for datasets (`None` = uncompressed).
-    gzip: Option<u32>,
+    /// How datasets are compressed.
+    compression: Compression,
 }
 
 impl ZarrBackend {
     /// Creates a new store at `path` (which must not exist unless `overwrite`).
-    pub fn create(path: &Path, gzip: Option<u32>, overwrite: bool) -> Result<Self> {
+    pub fn create(path: &Path, compression: Compression, overwrite: bool) -> Result<Self> {
         if path.exists() {
             if !overwrite {
                 return Err(Error::Unsupported(format!("{} already exists (use --overwrite)", path.display())));
@@ -39,16 +41,16 @@ impl ZarrBackend {
         }
         std::fs::create_dir_all(path).map_err(|e| Error::io(path, e))?;
         let store = FilesystemStore::new(path).map_err(|e| err("store", e))?;
-        Ok(Self { store: Arc::new(store), gzip })
+        Ok(Self { store: Arc::new(store), compression })
     }
 
     /// An existing store at `path`, to add nodes to (what is there stays unless written over).
-    pub fn open(path: &Path, gzip: Option<u32>) -> Result<Self> {
+    pub fn open(path: &Path, compression: Compression) -> Result<Self> {
         if !path.is_dir() {
             return Err(Error::Unsupported(format!("{}: no Zarr store there", path.display())));
         }
         let store = FilesystemStore::new(path).map_err(|e| err("store", e))?;
-        Ok(Self { store: Arc::new(store), gzip })
+        Ok(Self { store: Arc::new(store), compression })
     }
 
     fn array(
@@ -68,8 +70,20 @@ impl ZarrBackend {
         }
         let mut b = ArrayBuilder::new(shape, chunks, dtype, fill);
         b.attributes(attrs);
-        if let Some(level) = self.gzip {
-            b.bytes_to_bytes_codecs(vec![Arc::new(GzipCodec::new(level).map_err(|e| err(path, e))?)]);
+        match self.compression {
+            Compression::None => {}
+            Compression::Gzip(level) => {
+                b.bytes_to_bytes_codecs(vec![Arc::new(GzipCodec::new(level).map_err(|e| err(path, e))?)]);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Compression::Zstd(level) => {
+                b.bytes_to_bytes_codecs(vec![Arc::new(ZstdCodec::new(level, false))]);
+            }
+            // No zstd in a wasm32 build (a C library): gzip there
+            #[cfg(target_arch = "wasm32")]
+            Compression::Zstd(_) => {
+                b.bytes_to_bytes_codecs(vec![Arc::new(GzipCodec::new(1).map_err(|e| err(path, e))?)]);
+            }
         }
         let array = b.build(self.store.clone(), path).map_err(|e| err(path, e))?;
         array.store_metadata().map_err(|e| err(path, e))?;

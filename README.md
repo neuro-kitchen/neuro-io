@@ -31,7 +31,7 @@ geometry), on three small dependencies. Each format is a module behind its featu
 ```rust,ignore
 use neuro_io::{OpenOptions, Reader, Recording};
 
-// neuro-io = { version = "0.0.6", features = ["spikeglx"] }
+// neuro-io = { version = "0.0.7", features = ["spikeglx"] }
 let dataset = neuro_io::spikeglx::SpikeGlx.open("run_g0".as_ref(), &OpenOptions::default())?;
 let ap = dataset.recording("imec0.ap").unwrap();
 let mut out = vec![0.0f32; 2 * 30_000];

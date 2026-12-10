@@ -66,9 +66,9 @@ impl std::str::FromStr for ChunkPolicy {
 /// How [`write()`] writes and what the job verifies afterwards.
 #[derive(Debug, Clone)]
 pub struct NwbOptions {
-    /// gzip level 1–9 for datasets; `None` writes uncompressed (fastest). Default 1: on the
-    /// 47 min TDT test block, 24 % smaller for ~35 % more write time.
-    pub gzip: Option<u32>,
+    /// How datasets are compressed. Default zstd level 3: about as small as gzip, decoded several
+    /// times faster, so a viewer reading short windows stays quick (HDF5 output: gzip level 1).
+    pub compression: Compression,
     /// Chunk length along time for continuous data.
     pub chunks: ChunkPolicy,
     /// Worker threads copying continuous data. Default: [`available_threads`]`(0)`; an app sharing
@@ -90,7 +90,7 @@ pub struct NwbOptions {
 impl Default for NwbOptions {
     fn default() -> Self {
         Self {
-            gzip: Some(1),
+            compression: Compression::default(),
             chunks: ChunkPolicy::Seconds(1.0),
             threads: available_threads(0),
             overwrite: false,
@@ -167,7 +167,7 @@ pub fn write(
         return Err(Error::Cancelled);
     }
     let started = Instant::now();
-    let backend = backend::create(dest, options.gzip, options.overwrite)?;
+    let backend = backend::create(dest, options.compression, options.overwrite)?;
     let b: &dyn Backend = backend.as_ref();
 
     types::nwbfile::write_root(b, plan)?;

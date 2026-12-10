@@ -45,7 +45,7 @@ pub mod validate;
 mod writer;
 
 #[cfg(feature = "nwb")]
-pub use backend::{Format, HDF5};
+pub use backend::{Compression, Format, HDF5};
 #[cfg(feature = "nwb")]
 pub use integrity::{Digests, VerifyLevel};
 #[cfg(feature = "nwb")]
