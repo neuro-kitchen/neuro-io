@@ -7,6 +7,20 @@ headed `## [x.y.z] - YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **`raw` reader** (feature `raw`, in `readers`): a raw int16 time-major `.bin` with a JSON sidecar
+  (`.meta` or `.json`: channels, sample_rate_hz, format, order, gain_uv, offset_uv, header_bytes,
+  samples), as dsp-kitchen and Kilosort's test data write them; values kept as stored, scaled to
+  µV. SpikeGLX's text `.meta` is never claimed. Other layouts are refused with what they are.
+- **`examples/raw_to_nwb`**: a raw `.bin` to an NWB Zarr store with neuro-io's writer (45 s,
+  385 channels: 4.4 s; values read back equal to the `.bin`).
+
+### Changed
+
+- `BinRecording` (flat int16 time-major, memory-mapped) moves from `spikeglx` to `flat`, shared by
+  both readers; `spikeglx::bin::BinRecording` stays as a re-export.
+
 ## [0.0.4] - 2026-12-03
 
 ### Added

@@ -22,6 +22,7 @@
 //! | `nwb-hdf5` | NWB on HDF5 (`.nwb`), linking the system HDF5; `nwb-hdf5-static` builds HDF5 from source |
 //! | `phy` | [`phy`]: Phy / Kilosort 1–4 folders |
 //! | `blackrock`, `intan`, `neuralynx`, `openephys`, `spikeglx`, `tdt` | the vendor readers (`spikeglx` includes mtscomp `.cbin`) |
+//! | `raw` | a raw int16 `.bin` with a JSON sidecar (`.meta` / `.json`) |
 //! | `readers` | every vendor reader |
 //! | `full` | everything but the HDF5 backend |
 //!
@@ -41,6 +42,8 @@ pub fn version() -> &'static str {
 // Primitives
 pub mod codec;
 pub mod error;
+#[cfg(any(feature = "raw", feature = "spikeglx"))]
+pub mod flat;
 pub mod mapped;
 #[allow(missing_docs)] // from dspk: fields not documented yet
 pub mod npy;
@@ -83,6 +86,8 @@ pub mod openephys;
 #[cfg(feature = "phy")]
 #[allow(missing_docs)] // from dspk: fields not documented yet
 pub mod phy;
+#[cfg(feature = "raw")]
+pub mod raw;
 #[cfg(feature = "spikeglx")]
 pub mod spikeglx;
 #[cfg(feature = "tdt")]

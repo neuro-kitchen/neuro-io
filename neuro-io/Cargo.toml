@@ -31,7 +31,8 @@ neuralynx = []
 openephys = ["dep:serde_json"]
 spikeglx = ["dep:flate2", "dep:serde_json"]
 tdt = ["dep:zip"]
-readers = ["blackrock", "intan", "neuralynx", "openephys", "spikeglx", "tdt"]
+raw = ["dep:serde_json"]
+readers = ["blackrock", "intan", "neuralynx", "openephys", "raw", "spikeglx", "tdt"]
 full = ["readers", "zarr", "nwb", "phy"]
 
 [dependencies]
@@ -58,3 +59,7 @@ zarrs = { workspace = true, optional = true, features = ["filesystem", "zstd", "
 
 [package.metadata.docs.rs]
 features = ["full"]
+
+[[example]]
+name = "raw_to_nwb"
+required-features = ["raw", "nwb"]
