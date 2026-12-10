@@ -96,7 +96,7 @@ pub fn write(b: &dyn Backend, t: &IntervalTable) -> Result<()> {
 /// Nothing else in the store is written.
 pub fn write_intervals(nwb: &Path, t: &IntervalTable) -> Result<()> {
     check(t)?;
-    let b = ZarrBackend::open(nwb, None)?;
+    let b = ZarrBackend::open(nwb, crate::nwb::backend::Compression::None)?;
     let intervals = nwb.join("intervals");
     if !intervals.join("zarr.json").is_file() {
         b.group("/intervals", Default::default())?;

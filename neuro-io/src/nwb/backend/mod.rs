@@ -99,12 +99,43 @@ impl Format {
     }
 }
 
+/// How datasets are compressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Compression {
+    /// Uncompressed: the fastest to write and read, the largest.
+    None,
+    /// gzip (deflate) at level 1–9: every NWB reader has it, slow to decode.
+    Gzip(u32),
+    /// zstd at `level` (zstd's levels; 3 is Zarr's own default): about as small as gzip, decoded
+    /// several times faster. HDF5 output gets gzip level 1 instead (HDF5 readers have deflate
+    /// built in, zstd only through a plugin).
+    Zstd(i32),
+}
+
+impl Default for Compression {
+    /// zstd level 3.
+    fn default() -> Self {
+        Self::Zstd(3)
+    }
+}
+
+impl Compression {
+    /// The gzip level an HDF5 file is written with.
+    pub fn hdf5_gzip(self) -> Option<u32> {
+        match self {
+            Self::None => None,
+            Self::Gzip(level) => Some(level),
+            Self::Zstd(_) => Some(1),
+        }
+    }
+}
+
 /// The backend for `dest` ([`Format::of`]).
-pub fn create(dest: &Path, gzip: Option<u32>, overwrite: bool) -> Result<Box<dyn Backend>> {
+pub fn create(dest: &Path, compression: Compression, overwrite: bool) -> Result<Box<dyn Backend>> {
     match Format::of(dest) {
-        Format::Zarr => Ok(Box::new(zarr::ZarrBackend::create(dest, gzip, overwrite)?)),
+        Format::Zarr => Ok(Box::new(zarr::ZarrBackend::create(dest, compression, overwrite)?)),
         #[cfg(feature = "nwb-hdf5")]
-        Format::Hdf5 => Ok(Box::new(hdf5::Hdf5Backend::create(dest, gzip, overwrite)?)),
+        Format::Hdf5 => Ok(Box::new(hdf5::Hdf5Backend::create(dest, compression.hdf5_gzip(), overwrite)?)),
         #[cfg(not(feature = "nwb-hdf5"))]
         Format::Hdf5 => Err(crate::Error::Unsupported(format!(
             "{} is an NWB/HDF5 file, but this build writes HDF5 only with the `hdf5` (or `hdf5-static`) feature; write a `.nwb.zarr` store instead",
