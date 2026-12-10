@@ -144,7 +144,7 @@ fn transpose<T, C: Copy>(
 }
 
 /// Each channel's `(gain, offset)` from stored values, then `rescale` (when given) on top.
-#[cfg(any(feature = "blackrock", feature = "openephys", feature = "spikeglx"))]
+#[cfg(any(feature = "blackrock", feature = "openephys", feature = "raw", feature = "spikeglx"))]
 pub(crate) fn composed(
     info: &crate::RecordingInfo,
     channels: &[usize],
