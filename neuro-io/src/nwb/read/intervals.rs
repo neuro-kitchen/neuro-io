@@ -1,12 +1,42 @@
 //! NWB `/intervals` tables in a `.nwb.zarr` store (hdmf-zarr layout): `epochs`, `trials` and any
 //! other `TimeIntervals` table, each with `start_time` and `stop_time` columns in seconds of the
 //! session. Text columns (`tags`, ragged) are not read: an interval is named after its table and
-//! row.
+//! row. [`read_interval_table`] reads one table whole: its tags and text columns too.
 
 use std::path::Path;
 
 use crate::Result;
-use crate::zarr::{has_array, read_array};
+use crate::zarr::{has_array, read_all, read_array, read_node_attributes};
+
+/// One `TimeIntervals` table, a row per interval.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct IntervalTable {
+    /// Its name in `/intervals` (`epochs`, `trials`, …).
+    pub name: String,
+    /// What the table holds.
+    pub description: String,
+    /// Seconds of the session.
+    pub start: Vec<f64>,
+    /// Seconds of the session.
+    pub stop: Vec<f64>,
+    /// Each row's tags (NWB's ragged `tags` column; written only when some row has one).
+    pub tags: Vec<Vec<String>>,
+    /// Text columns of the app's own, `(name, a value per row)`; not `name`, `description`, `id` or
+    /// NWB's own columns.
+    pub columns: Vec<(String, Vec<String>)>,
+}
+
+impl IntervalTable {
+    /// Rows.
+    pub fn len(&self) -> usize {
+        self.start.len()
+    }
+
+    /// No rows.
+    pub fn is_empty(&self) -> bool {
+        self.start.is_empty()
+    }
+}
 
 /// One row of an intervals table.
 #[derive(Debug, Clone, PartialEq)]
@@ -48,6 +78,52 @@ pub fn read_intervals(nwb: &Path) -> Result<Vec<NwbInterval>> {
         );
     }
     Ok(out)
+}
+
+/// Table `name` of the store's `/intervals`, whole: start and stop, tags (NWB's ragged `tags`
+/// column), and every other text column it lists. `None` when the store has no such table.
+pub fn read_interval_table(nwb: &Path, name: &str) -> Result<Option<IntervalTable>> {
+    let path = format!("/intervals/{name}");
+    let (start, stop) = (format!("{path}/start_time"), format!("{path}/stop_time"));
+    if !has_array(nwb, &start) || !has_array(nwb, &stop) {
+        return Ok(None);
+    }
+    let attrs = read_node_attributes(nwb, &path).unwrap_or_default();
+    let store: std::sync::Arc<dyn zarrs::storage::ReadableStorageTraits> = crate::zarr::open_store(nwb)?;
+    let mut t = IntervalTable {
+        name: name.into(),
+        description: attrs.get("description").and_then(|d| d.as_str()).unwrap_or_default().into(),
+        start: read_array::<f64>(nwb, &start)?.data,
+        stop: read_array::<f64>(nwb, &stop)?.data,
+        ..Default::default()
+    };
+    let n = t.start.len();
+    if let (Some(flat), Some(ends)) =
+        (read_all::<String>(&store, &format!("{path}/tags")), read_all::<u64>(&store, &format!("{path}/tags_index")))
+    {
+        let mut at = 0usize;
+        t.tags = ends
+            .iter()
+            .map(|&end| {
+                let end = (end as usize).min(flat.len()).max(at);
+                let row = flat[at..end].to_vec();
+                at = end;
+                row
+            })
+            .collect();
+        t.tags.resize(n, Vec::new());
+    }
+    let listed: Vec<String> = attrs
+        .get("colnames")
+        .and_then(|c| c.as_array())
+        .map(|c| c.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .unwrap_or_default();
+    for col in listed.into_iter().filter(|c| !matches!(c.as_str(), "start_time" | "stop_time" | "tags")) {
+        if let Some(values) = read_all::<String>(&store, &format!("{path}/{col}")).filter(|v| v.len() == n) {
+            t.columns.push((col, values));
+        }
+    }
+    Ok(Some(t))
 }
 
 #[cfg(test)]

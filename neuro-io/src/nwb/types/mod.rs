@@ -3,6 +3,7 @@
 pub mod devices;
 pub mod electrodes;
 pub mod events;
+pub mod intervals;
 pub mod nwbfile;
 pub mod series;
 pub mod snippets;

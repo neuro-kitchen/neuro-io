@@ -55,8 +55,10 @@ pub use metadata_file::{
     ElectrodeGroupSpec, ImpedanceSpec, ItemKind, ItemSpec, MetadataFile, SnippetSpec, StreamSpec, StreamType,
 };
 pub use read::{
-    NwbInterval, NwbUnitsTable, NwbZarrRecording, SeriesEntry, infer_nwb_sample_rate, is_nwb_zarr, list_series,
-    read_intervals,
+    IntervalTable, NwbInterval, NwbUnitsTable, NwbZarrRecording, SeriesEntry, infer_nwb_sample_rate, is_nwb_zarr,
+    list_series, read_interval_table, read_intervals,
 };
+#[cfg(feature = "nwb")]
+pub use types::intervals::write_intervals;
 #[cfg(feature = "nwb")]
 pub use writer::*;

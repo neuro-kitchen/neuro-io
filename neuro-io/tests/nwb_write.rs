@@ -510,3 +510,61 @@ fn reads_back_what_it_writes() {
     assert_eq!(units.len(), 3, "one unit per channel and sort code");
     assert_eq!(units.to_sorting().len(), 3, "every sorted snippet is a spike (sort code 0 is unsorted)");
 }
+
+#[test]
+fn intervals_are_added_to_a_written_store_and_read_back() {
+    let mut s = session();
+    let meta = MetadataFile::parse(META).unwrap();
+    let plan = nwb::plan(&mut s, &meta, || "test-id".into());
+    let dest = out_dir().join("intervals.nwb.zarr");
+    let options = NwbOptions { overwrite: true, threads: 1, ..Default::default() };
+    nwb::write(&s, &plan, &dest, &options, &|_| {}).unwrap();
+    let before = nwb::NwbZarrRecording::open(&dest).unwrap();
+    let mut traces = vec![0f32; 3 * 50];
+    neuro_io::Recording::read(&before, &[0, 1, 2], 0..50, &mut traces).unwrap();
+
+    let epochs = nwb::IntervalTable {
+        name: "epochs".into(),
+        description: "Spans marked in dspk".into(),
+        start: vec![0.1, 0.4],
+        stop: vec![0.3, 0.9],
+        tags: vec![vec!["baseline".into()], vec![]],
+        columns: vec![("label".into(), vec!["rest".into(), "stim".into()])],
+    };
+    nwb::write_intervals(&dest, &epochs).unwrap();
+    assert_eq!(nwb::read_interval_table(&dest, "epochs").unwrap(), Some(epochs.clone()));
+    // Written again: replaced, not appended
+    let one = nwb::IntervalTable { start: vec![0.2], stop: vec![0.5], tags: vec![], columns: vec![], ..epochs };
+    nwb::write_intervals(&dest, &one).unwrap();
+    assert_eq!(nwb::read_interval_table(&dest, "epochs").unwrap(), Some(one));
+    assert_eq!(nwb::read_intervals(&dest).unwrap().len(), 1);
+    assert_eq!(nwb::read_interval_table(&dest, "trials").unwrap(), None);
+    // The recording is as it was
+    let after = nwb::NwbZarrRecording::open(&dest).unwrap();
+    let mut again = vec![0f32; 3 * 50];
+    neuro_io::Recording::read(&after, &[0, 1, 2], 0..50, &mut again).unwrap();
+    assert_eq!(traces, again);
+    // A bad table is refused before anything is written
+    let bad = nwb::IntervalTable { name: "x".into(), start: vec![1.0], ..Default::default() };
+    assert!(nwb::write_intervals(&dest, &bad).is_err());
+    assert!(!dest.join("intervals/x").exists());
+    let clash = nwb::IntervalTable {
+        name: "x".into(),
+        start: vec![1.0],
+        stop: vec![2.0],
+        columns: vec![("name".into(), vec!["a".into()])],
+        ..Default::default()
+    };
+    assert!(nwb::write_intervals(&dest, &clash).is_err(), "a column named like the table's own attribute");
+    // Left with tags and a column of its own, for pynwb to read back
+    let full = nwb::IntervalTable {
+        name: "epochs".into(),
+        description: "Spans marked in dspk".into(),
+        start: vec![0.1, 0.4],
+        stop: vec![0.3, 0.9],
+        tags: vec![vec!["baseline".into(), "eyes".into()], vec![]],
+        columns: vec![("label".into(), vec!["rest".into(), "stim".into()])],
+    };
+    nwb::write_intervals(&dest, &full).unwrap();
+    assert_eq!(nwb::read_interval_table(&dest, "epochs").unwrap(), Some(full));
+}
