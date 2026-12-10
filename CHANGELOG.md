@@ -5,6 +5,16 @@ All notable changes to neuro-io are written here. The format follows
 [Semantic Versioning](https://semver.org/). The release notes of a tag are its section here,
 headed `## [x.y.z] - YYYY-MM-DD`.
 
+## [0.0.7] - 2026-12-10
+
+### Changed
+
+- **NWB Zarr is written with zstd by default** (level 3) instead of gzip level 1:
+  `NwbOptions::compression` (`Compression::{None, Gzip(level), Zstd(level)}`) replaces
+  `NwbOptions::gzip`. zstd is about as small and decodes several times faster, so a viewer
+  reading short windows stays quick. pynwb + hdmf-zarr read it. HDF5 output keeps gzip level 1
+  (HDF5 readers have deflate built in, zstd only through a plugin); a wasm32 build writes gzip.
+
 ## [0.0.6] - 2026-12-10
 
 ### Added
